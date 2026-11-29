@@ -83,6 +83,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     private readonly Dictionary<int, int> _pageRotations = new();   // 页索引 → 旋转角（0/90/180/270，仅非 0 记录；旋转只作用于当前页）
     private bool _zoomActive;                        // 缩放操作进行中（缩放引发的 ScrollChanged 不取消清晰）
     private bool _isZooming;                         // 缩放交互进行中：页面位图用 Linear 插值保证帧率
+    private bool _isScrolling;                       // 滚动/惯性滚动进行中：同样切 Linear（大位图重采样开销大）
+    private DispatcherTimer? _scrollIdleTimer;       // 滚动空闲计时：180ms 无滚动则恢复 HighQuality
     private int _lastRangeFirst = -1;                // 上次可见范围（检测"有页退出视口"）
     private int _lastRangeLast = -1;
     private double[] _pageTopDips = Array.Empty<double>();   // 页面顶部 DIP 前缀和（未缩放，供二分找可见页）
@@ -270,8 +272,26 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     public bool IsZooming
     {
         get => _isZooming;
-        set => SetField(ref _isZooming, value);
+        set
+        {
+            if (SetField(ref _isZooming, value))
+                OnPropertyChanged(nameof(IsInteracting));
+        }
     }
+
+    /// <summary>滚动/惯性滚动进行中：与缩放一样切 Linear 重采样（缩放后的大位图每帧重采样很贵）。</summary>
+    public bool IsScrolling
+    {
+        get => _isScrolling;
+        set
+        {
+            if (SetField(ref _isScrolling, value))
+                OnPropertyChanged(nameof(IsInteracting));
+        }
+    }
+
+    /// <summary>任何交互进行中（缩放或滚动）：页面位图用 Linear 重采样保证帧率，静止后恢复 HighQuality。</summary>
+    public bool IsInteracting => _isZooming || _isScrolling;
 
     /// <summary>实际显示比例 = 用户缩放 × 宽度适配（KillerPDF 槽位固定 + 整层等比缩放）。
     /// 页面尺寸固定不重建，宽度变化只改 _widthFit → 无占位闪动。</summary>
@@ -527,47 +547,65 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             int targetWidth = _targetPageWidth;
             bool autoSave = Settings.IsAutoSaveInk;   // 关闭"自动保存"= 完全停用：不建库不恢复（E1）
 
-            // 后台：打开文档 + 页面/缩略图尺寸循环（均持 PdfiumLock，线程安全）
-            // + 墨迹库（算文件内容哈希、列目录判别、读三份数据——均非 UI 线程）
-            var sizes = await Task.Run(() =>
+            // 后台：打开文档（解析交叉引用/页树，必须先完成）
+            var openSw = Stopwatch.StartNew();
+            await Task.Run(() => _pdf.OpenDocument(path, password));
+            long openMs = openSw.ElapsedMilliseconds;
+
+            // 尺寸测量（PDFium 逐页，持 PdfiumLock）与墨迹库读取（文件哈希 + SQLite，纯 IO）互不依赖 → 并行
+            var sizeTask = Task.Run(() =>
             {
+<<<<<<< Updated upstream
                 var sizeSw = Stopwatch.StartNew();
                 _pdf.OpenDocument(path, password);
                 long openMs = sizeSw.ElapsedMilliseconds;   // 仅打开文档（解析交叉引用/页树）
+=======
+                var sw = Stopwatch.StartNew();
+>>>>>>> Stashed changes
                 var pageSizes = new PageSize[_pdf.PageCount];
                 var thumbSizes = new PageSize[_pdf.PageCount];
-                // 同一页只向 PDFium 取一次点尺寸（一次 FPDF_LoadPage），页面槽位与缩略图槽位由同一结果派生
+                // 同一页只向 PDFium 取一次点尺寸，页面槽位与缩略图槽位由同一结果派生
                 for (int i = 0; i < _pdf.PageCount; i++)
                 {
                     var (pw, ph) = _pdf.GetPageSizePoints(i);
                     pageSizes[i] = ScaleToWidth(pw, ph, targetWidth);
                     thumbSizes[i] = ScaleToWidth(pw, ph, ThumbnailWidth);
                 }
-                long sizeMs = sizeSw.ElapsedMilliseconds - openMs;   // 仅逐页尺寸测量
-
+                return (pageSizes, thumbSizes, ms: sw.ElapsedMilliseconds);
+            });
+            var inkTask = Task.Run(() =>
+            {
+                var sw = Stopwatch.StartNew();
                 var store = autoSave ? InkStoreService.TryOpen(path) : null;
                 if (!autoSave)
                     ConsoleLog.Write("PDF打开", "墨迹恢复: 自动保存关闭，跳过哈希验证");
                 var pageInks = store?.LoadPages() ?? new Dictionary<int, byte[]>();
                 var boardSlots = store?.LoadBoardSlots() ?? new Dictionary<int, byte[]>();
                 var viewState = store?.LoadViewState() ?? new Dictionary<string, string>();
-                long inkMs = sizeSw.ElapsedMilliseconds - openMs - sizeMs;
-                // 逐页旋转态：键 pdf_rot_{0-based页索引}（忽略旧版全局 pdf_rotation）
-                var pageRotations = new Dictionary<int, int>();
-                foreach (var (key, value) in viewState)
-                {
-                    if (!key.StartsWith("pdf_rot_", StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (!int.TryParse(key["pdf_rot_".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
-                        continue;
-                    if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var deg))
-                        continue;
-                    int rotation = NormalizeRotation(deg);
-                    if (index >= 0 && rotation != 0)
-                        pageRotations[index] = rotation;
-                }
-                return (pageSizes, thumbSizes, pageRotations, store, pageInks, boardSlots, viewState, openMs, sizeMs, inkMs);
+                return (store, pageInks, boardSlots, viewState, ms: sw.ElapsedMilliseconds);
             });
+            await Task.WhenAll(sizeTask, inkTask);
+            var sizePart = sizeTask.Result;
+            var inkPart = inkTask.Result;
+
+            // 逐页旋转态：键 pdf_rot_{0-based页索引}（忽略旧版全局 pdf_rotation）
+            var pageRotations = new Dictionary<int, int>();
+            foreach (var (key, value) in inkPart.viewState)
+            {
+                if (!key.StartsWith("pdf_rot_", StringComparison.OrdinalIgnoreCase))
+                    continue;
+                if (!int.TryParse(key["pdf_rot_".Length..], NumberStyles.Integer, CultureInfo.InvariantCulture, out var index))
+                    continue;
+                if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var deg))
+                    continue;
+                int rotation = NormalizeRotation(deg);
+                if (index >= 0 && rotation != 0)
+                    pageRotations[index] = rotation;
+            }
+
+            var sizes = (pageSizes: sizePart.pageSizes, thumbSizes: sizePart.thumbSizes, pageRotations,
+                store: inkPart.store, pageInks: inkPart.pageInks, boardSlots: inkPart.boardSlots,
+                viewState: inkPart.viewState, openMs, sizeMs: sizePart.ms, inkMs: inkPart.ms);
 
             // 回 UI 线程：建集合 + 后续懒加载（InkStore 只在 UI 线程赋值/读取）
             InkStore = sizes.store;
@@ -895,6 +933,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _lastRangeFirst = _lastRangeLast = -1;
         _zoomActive = false;
         IsZooming = false;
+        IsScrolling = false;
+        _scrollIdleTimer?.Stop();
         _pageRotations.Clear();   // 回到主页：逐页旋转态复位（下一文档按自身侧车 db 恢复）
         PageNumberText = "1";
         IsThumbnailPanelVisible = false;
@@ -918,6 +958,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         // ScheduleScrollRender 会永久早退 → 位图从不加载（表现为整页白屏，手动缩放一下才恢复）
         _zoomActive = false;
         IsZooming = false;
+        IsScrolling = false;
+        _scrollIdleTimer?.Stop();
         _scrollDebounceTimer?.Stop();
         _sharpenTimer?.Stop();
         _releaseTimer?.Stop();
@@ -1049,6 +1091,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         _lastRangeLast = last;
 
         UpdateMaterializedRange(first, last);   // 只保留可见范围（±缓冲）的墨迹画布
+        MarkScrolling();                        // 滚动/惯性期间切 Linear，停止 180ms 后恢复 HighQuality
         // 块内页槽切换只在首屏立即执行；滚动途中交给滚动防抖（避免拖动滚动条时反复建/拆 50 页）
         if (_activeBlockStart < 0)
             UpdateActiveBlocks(first, last);
@@ -1065,6 +1108,23 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         // 滚动停止后：补缺失 base；视口内页面（含部分可见）需要清晰的直接补 hi（不等成为当前页）。
         ScheduleScrollRender(pageExited);
+    }
+
+    /// <summary>滚动/惯性滚动期间标记交互：页面位图切 Linear；停止 180ms 自动恢复 HighQuality。</summary>
+    private void MarkScrolling()
+    {
+        IsScrolling = true;
+        _scrollIdleTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        _scrollIdleTimer.Tick -= OnScrollIdleTick;
+        _scrollIdleTimer.Tick += OnScrollIdleTick;
+        _scrollIdleTimer.Stop();
+        _scrollIdleTimer.Start();
+    }
+
+    private void OnScrollIdleTick(object? sender, EventArgs e)
+    {
+        _scrollIdleTimer?.Stop();
+        IsScrolling = false;
     }
 
     /// <summary>墨迹画布按可见范围挂载：区间外的 PageModel 置 IsMaterialized=false，页槽随之销毁 InkCanvas，
@@ -1264,6 +1324,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     /// <summary>计算某页（0-based）顶部的垂直偏移，用于跳页滚动：与实际布局同源（含 Padding、边框、页间距）。</summary>
     public double GetPageVerticalOffset(int pageIndex)
         => ScaledPageTop(Math.Min(Math.Max(0, pageIndex), Pages.Count));
+
+    /// <summary>跳页目标偏移：页槽顶再上移一个缩放后的页间距，跳页后能看到页面顶部的留白
+    /// （首屏/放大时不为负：留白到底即 0）。</summary>
+    public double GetPageJumpOffset(int pageIndex)
+        => Math.Max(0,
+            ScaledPageTop(Math.Min(Math.Max(0, pageIndex), Pages.Count)) - PageVerticalMargin * DisplayScale);
 
     /// <summary>旋转当前页（±90°，顺时针为正）：页面位图按新方向原生重渲染，显示槽位同步交换；
     /// 墨迹坐标系不变（墨迹层仅显示旋转，不改 ISF）。其他页方向与尺寸不受影响。</summary>

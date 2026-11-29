@@ -362,7 +362,7 @@ public void ApplyFloatBarText(bool show)
         // 选中色按状态分层：
         // ①彩色背景（ICA 最早版本；彩色栏深浅主题观感一致，恒用浅色值）：亮 #88CAED
         // ②开文字注释：强调色 50% 混白（浅）/混黑（深）
-        // ③关文字注释（圆条模式）：浅 #D8DCE2 / 深 #525252
+        // ③关文字注释（圆条模式）：浅 #ECECEE / 深 #525252
         bool colorful = Vm?.Settings.IsColorfulViewboxFloatingBar ?? false;
         Color check;
         if (colorful)
@@ -374,7 +374,7 @@ public void ApplyFloatBarText(bool show)
         }
         else
             check = Services.ThemeService.IsDark ? Color.FromRgb(0x52, 0x52, 0x52)
-                                                 : Color.FromRgb(0xD8, 0xDC, 0xE2);
+                                                 : Color.FromRgb(0xEC, 0xEC, 0xEE);
         var pillVisible = !_floatBarTextVisible && !colorful ? Visibility.Visible : Visibility.Collapsed;
         // 选中色画刷：恒为实心，不跟随栏不透明度（栏透明度只作用于背景画刷）；
         // CheckBorder.Opacity=0.99 仅激活态合成约定，视觉≈1。

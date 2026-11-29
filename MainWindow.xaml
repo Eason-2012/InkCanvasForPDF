@@ -24,47 +24,30 @@
         <conv:InverseBoolToVisibilityConverter x:Key="InverseBoolToVisibility"/>
         <conv:BoolToBitmapScalingModeConverter x:Key="ZoomScalingMode"/>
 
-        <!-- 轻量图标按钮：Fluent 图标 + 透明圆角悬停，非正经 Fluent 按钮。
+        <!-- 工具栏图标按钮：WPFUI 风格自绘无边框按钮（透明底 + 悬停/按下叠加反馈；保留原尺寸/边距）。
              FontSize 作为图标继承兜底（FluentIcon 为 TextBlock 子类，显式 FontSize 必然生效）。 -->
-        <Style x:Key="IconButton" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
-            <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}"/>
+        <Style x:Key="IconButton" TargetType="Button"
+               BasedOn="{StaticResource AppToolbarButtonStyle}">
             <Setter Property="Width" Value="44"/>
             <Setter Property="Height" Value="40"/>
             <Setter Property="FontSize" Value="24"/>
-            <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Margin" Value="8,0,0,0"/>
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource PressedBackgroundBrush}"/>
-                            </Trigger>
-                            <!-- 禁用态灰置（打印弹窗预览翻页到首/末张时按钮变灰；图标内联写死前景色，故用 Opacity 统一压暗） -->
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Bd" Property="Opacity" Value="0.4"/>
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
+            <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}"/>
         </Style>
 
-        <!-- 顶级菜单项（"文件"下拉）：保留 PART_Popup 以展开子菜单，高亮背景 #F6F6F6 -->
+        <!-- 缩略图项按钮：无边框按钮（内容自绘缩略图，保留原内边距） -->
+        <Style x:Key="ThumbnailButtonStyle" TargetType="Button"
+               BasedOn="{StaticResource AppToolbarButtonStyle}">
+            <Setter Property="Padding" Value="4,2"/>
+        </Style>
+
+        <!-- 顶级菜单项（"文件"下拉）：保留 PART_Popup 以展开子菜单，悬停/展开同色、圆角 4 -->
         <Style x:Key="TopMenuItemStyle" TargetType="MenuItem">
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
                         <Grid Height="40" SnapsToDevicePixels="True">
-                            <Border x:Name="Bd" Margin="1" Padding="8,5" CornerRadius="6"
+                            <Border x:Name="Bd" Margin="1" Padding="8,5" CornerRadius="4"
                                     Background="Transparent">
                                 <ContentPresenter ContentSource="Header" RecognizesAccessKey="True"/>
                             </Border>
@@ -83,10 +66,10 @@
                         </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ToolbarButtonOverlayBrush}"/>
                             </Trigger>
                             <Trigger Property="IsSubmenuOpen" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ToolbarButtonOverlayBrush}"/>
                                 <Trigger.EnterActions>
                                     <BeginStoryboard>
                                         <Storyboard>
@@ -129,7 +112,7 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
-                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource HoverBackgroundBrush}"/>
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ToolbarButtonOverlayBrush}"/>
                         </Trigger>
                             <Trigger Property="Icon" Value="{x:Null}">
                                 <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
@@ -355,19 +338,7 @@
                                 <DataTemplate>
                                     <Button Click="Thumbnail_Click" Cursor="Hand" Margin="0,0,0,10"
                                             HorizontalAlignment="Center"
-                                            Background="Transparent" BorderThickness="0">
-                                        <Button.Template>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="6" Padding="4,2">
-                                                    <ContentPresenter/>
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ItemHoverBackgroundBrush}"/>
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Button.Template>
+                                            Style="{StaticResource ThumbnailButtonStyle}">
                                         <StackPanel>
                                             <!-- 缩略图位图由渲染层按该页旋转角原生旋转，尺寸即显示槽位（Width/Height），无需视图旋转。
                                                  Grid 两层：底层白底+图片（Clip 圆角由 SizeChanged 设置），覆盖层蓝框描边在图片之上（子元素会压住 Border 描边，故拆层保证 z 序） -->
@@ -534,7 +505,7 @@
                                                                            Width="{Binding Width}"
                                                                            Height="{Binding Height}"
                                                                            Stretch="None"
-                                                                           RenderOptions.BitmapScalingMode="{Binding DataContext.IsZooming, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ZoomScalingMode}}"/>
+                                                                           RenderOptions.BitmapScalingMode="{Binding DataContext.IsInteracting, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource ZoomScalingMode}}"/>
                                                                     <!-- 墨迹层按需挂载：未挂载时 Content 与 ContentTemplate 均为空 → 不生成 InkCanvas -->
                                                                     <ContentControl Content="{Binding MaterializedContent}"
                                                                                     Style="{StaticResource PageSurfaceHostStyle}"

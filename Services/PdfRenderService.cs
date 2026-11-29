@@ -41,7 +41,9 @@ public sealed class PdfRenderService : IDisposable
     private readonly List<long> _thumbLruOrder = new();
     private readonly object _thumbCacheLock = new();          // 后台缩略图渲染与 UI 清理共用
     private readonly object _baseCacheLock = new();           // base 缓存改由后台线程渲染，读/写/LRU 全部加锁
-    private readonly SemaphoreSlim _pageRenderSem = new(2, 2); // 页面渲染并发上限（限制 90MB 级位图的并发内存峰值）
+    // 页面渲染并发：按核数自适应，限制在 2..4（内存峰值由 ViewModel 的 200MB 在途字节预算兜底）
+    private static readonly int PageRenderConcurrency = Math.Clamp(Environment.ProcessorCount / 2, 2, 4);
+    private readonly SemaphoreSlim _pageRenderSem = new(PageRenderConcurrency); // 页面渲染并发上限（限制大位图的并发内存峰值）
 
     /// <summary>缩略图优先级队列：可见区（当前滑动区域）先于缓冲区，缓冲区按到可见区距离由近及远。
     /// 替代原信号量 FIFO——快速滚动时过期请求不再挡在新可见区域前面。</summary>

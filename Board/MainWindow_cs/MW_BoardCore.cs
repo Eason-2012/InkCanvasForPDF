@@ -234,50 +234,62 @@ namespace InkCanvasForPDF.Board
 
             if (mode != null)
             {
-                Brush normal = BoardBarBackgroundBrush;
-                // 选中高亮：强调色 25% 混白（浅）/混黑（深），取 iNKORE 当前强调色（与 PDF 墨迹栏同源，随主题色设置生效）
-                var accent = ThemeManager.Current.AccentColor
-                             ?? (Color)ColorConverter.ConvertFromString("#005FB0");
-                byte Mix(byte v, bool dark) => dark ? (byte)(v * 3 / 4) : (byte)((v * 3 + 255) / 4);
-                Brush checkedBrush = Services.ThemeService.IsDark
-                    ? new SolidColorBrush(Color.FromRgb(Mix(accent.R, true), Mix(accent.G, true), Mix(accent.B, true)))
-                    : new SolidColorBrush(Color.FromRgb(Mix(accent.R, false), Mix(accent.G, false), Mix(accent.B, false)));
-                if (mode != "clear")
-                {
-                    BoardPen.Background = normal;
-                    BoardPen.Opacity = 1;
-                    BoardEraser.Background = normal;
-                    BoardEraser.Opacity = 1;
-                    BoardSelect.Background = normal;
-                    BoardSelect.Opacity = 1;
-                    BoardDrawShape.Background = normal;
-                    BoardDrawShape.Opacity = 1;
-                }
-                if (mode == "pen" || mode == "color")
-                {
-                    BoardPen.Background = checkedBrush;
-                    BoardPen.Opacity = 0.99;
-                }
-                else if (mode == "eraser")
-                {
-                    // 面积擦/墨迹擦共用同一橡皮按钮：两种模式都走此高亮
-                    BoardEraser.Background = checkedBrush;
-                    BoardEraser.Opacity = 0.99;
-                }
-                else if (mode == "select")
-                {
-                    BoardSelect.Background = checkedBrush;
-                    BoardSelect.Opacity = 0.99;
-                }
-                else if (mode == "shape")
-                {
-                    BoardDrawShape.Background = checkedBrush;
-                    BoardDrawShape.Opacity = 0.99;
-                }
+                _boardToolMode = mode;
+                ApplyBoardToolHighlight(mode);
             }
 
             await System.Threading.Tasks.Task.Delay(150);
             isHidingSubPanelsWhenInking = false;
+        }
+
+        /// <summary>最后一次工具高亮模式（供主题切换重刷反色；"clear"/"mouse" 表示无工具选中）。</summary>
+        private string? _boardToolMode;
+
+        /// <summary>画板工具按钮选中高亮：纯强调色实底 + 图标/文字反色（浅色主题白色、深色主题黑色）。
+        /// 底色直接覆盖 Border.Background；反色经 Border.Resources 本地覆盖 BoardBarForeground，
+        /// 命中其子树 DynamicResource（图标+文字），复位时移除即回主题前景。
+        /// 由 HideSubPanels 与主题切换（ThemeChanged）共用，保证反色随主题即时刷新。</summary>
+        private void ApplyBoardToolHighlight(string? mode)
+        {
+            if (mode == null) return;
+            Brush normal = BoardBarBackgroundBrush;
+            // 选中高亮：直接取 iNKORE 当前强调色（与 PDF 墨迹栏同源，随主题色设置生效）
+            var accent = ThemeManager.Current.AccentColor
+                         ?? (Color)ColorConverter.ConvertFromString("#005FB0");
+            var checkedBrush = new SolidColorBrush(accent);
+            // 图标/文字反色：浅色主题白色、深色主题黑色
+            var invertedBrush = new SolidColorBrush(Services.ThemeService.IsDark ? Colors.Black : Colors.White);
+            if (mode != "clear")
+            {
+                ResetBoardToolButton(BoardPen, normal);
+                ResetBoardToolButton(BoardEraser, normal);
+                ResetBoardToolButton(BoardSelect, normal);
+                ResetBoardToolButton(BoardDrawShape, normal);
+            }
+            if (mode == "pen" || mode == "color")
+                HighlightBoardToolButton(BoardPen, checkedBrush, invertedBrush);
+            else if (mode == "eraser")   // 面积擦/墨迹擦共用同一橡皮按钮：两种模式都走此高亮
+                HighlightBoardToolButton(BoardEraser, checkedBrush, invertedBrush);
+            else if (mode == "select")
+                HighlightBoardToolButton(BoardSelect, checkedBrush, invertedBrush);
+            else if (mode == "shape")
+                HighlightBoardToolButton(BoardDrawShape, checkedBrush, invertedBrush);
+        }
+
+        /// <summary>复位单个工具按钮：恢复栏体底色与主题前景（移除本地反色覆盖）。</summary>
+        private static void ResetBoardToolButton(Border button, Brush normal)
+        {
+            button.Background = normal;
+            button.Opacity = 1;
+            button.Resources.Remove("BoardBarForeground");
+        }
+
+        /// <summary>高亮单个工具按钮：强调色实底 + 本地前景反色。</summary>
+        private static void HighlightBoardToolButton(Border button, Brush background, Brush foreground)
+        {
+            button.Background = background;
+            button.Opacity = 0.99;
+            button.Resources["BoardBarForeground"] = foreground;
         }
 
         private void ResetToolIcons() => HideSubPanels("clear");

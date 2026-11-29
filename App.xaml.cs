@@ -49,6 +49,11 @@ public partial class App : Application
         // 双击启动无父控制台时静默失败，不产生窗口）。error.log 只存错误，诊断不进 log。
         AttachConsole(AttachParentProcess);
 
+        // 页面渲染与尺寸测量都走 Task.Run：冷启动时避免线程池注入延迟（只抬到核数，避免上下文切换过多）
+        int minWorkers = Math.Max(8, Environment.ProcessorCount);
+        ThreadPool.GetMinThreads(out _, out int ioMin);
+        ThreadPool.SetMinThreads(minWorkers, Math.Max(ioMin, minWorkers));
+
         // 启动参数：取第一个非开关（不以 - 或 / 开头）的参数作为要打开的 PDF；
         // 文件不存在或不是 .pdf 则静默忽略（文件关联打开时传入的就是裸路径）。
         foreach (var arg in e.Args)

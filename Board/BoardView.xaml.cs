@@ -83,6 +83,10 @@ namespace InkCanvasForPDF.Board
             {
                 ApplyShapeHintColor();
                 UpdateBoardShapeItemHighlight(drawingShapeMode);
+                // 工具按钮高亮反色随主题刷新：延后一帧，等 MainWindow 的 SetBoardTheme 换完
+                // Light-Board/Dark-Board 字典再取最新 BoardBarBackground（否则复位会固化旧主题底色）
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(
+                    () => ApplyBoardToolHighlight(_boardToolMode)));
             };
 
             // ICA MainWindow 构造器的画板相关初始化（浮动栏/PPT/工具面板不适用；

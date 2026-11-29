@@ -1,4 +1,4 @@
-<UserControl
+﻿<UserControl
     x:Class="InkCanvasForPDF.Board.BoardView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
@@ -117,7 +117,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe8c8;" />
                                         <TextBlock
                                             VerticalAlignment="Center"
                                             FontSize="14"
@@ -143,7 +143,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="16"
                                         Foreground="{DynamicResource FloatBarForeground}"
-                                        Glyph="" />
+                                        Glyph="&#xf413;" />
                                     <TextBlock
                                         x:Name="TextSelectionCloneToNewBoard"
                                         VerticalAlignment="Center"
@@ -166,7 +166,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="14"
                                         Foreground="{DynamicResource FloatBarForeground}"
-                                        Glyph="">
+                                        Glyph="&#xe7ad;">
                                         <ui:FontIcon.RenderTransformOrigin>
                                             <Point X="0.5" Y="0.5" />
                                         </ui:FontIcon.RenderTransformOrigin>
@@ -233,7 +233,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="14"
                                         Foreground="{DynamicResource FloatBarForeground}"
-                                        Glyph="">
+                                        Glyph="&#xe7ad;">
                                         <ui:FontIcon.RenderTransformOrigin>
                                             <Point X="0.5" Y="0.5" />
                                         </ui:FontIcon.RenderTransformOrigin>
@@ -308,7 +308,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe71a;" />
                                         <ui:FontIcon
                                             Width="18"
                                             Height="18"
@@ -316,7 +316,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xf464;" />
                                         <ui:FontIcon
                                             Width="18"
                                             Height="18"
@@ -324,7 +324,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="12"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="">
+                                            Glyph="&#xe80c;">
                                             <ui:FontIcon.RenderTransformOrigin>
                                                 <Point X="0.5" Y="0.5" />
                                             </ui:FontIcon.RenderTransformOrigin>
@@ -364,7 +364,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe71a;" />
                                         <ui:FontIcon
                                             Width="18"
                                             Height="18"
@@ -372,7 +372,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="">
+                                            Glyph="&#xf464;">
                                             <ui:FontIcon.RenderTransformOrigin>
                                                 <Point X="0.5" Y="0.5" />
                                             </ui:FontIcon.RenderTransformOrigin>
@@ -390,7 +390,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="12"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe80c;" />
                                     </ikw:SimpleStackPanel>
                                     <TextBlock
                                         VerticalAlignment="Center"
@@ -419,7 +419,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="14"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe70f;" />
                                         <TextBlock
                                             Margin="0,0,2,0"
                                             VerticalAlignment="Center"
@@ -438,7 +438,7 @@
                                                 FontFamily="{StaticResource FluentIconFontFamily}"
                                                 FontSize="12"
                                                 Foreground="{DynamicResource FloatBarForeground}"
-                                                Glyph="" />
+                                                Glyph="&#xe948;" />
                                         </Button>
                                         <Button
                                             Width="30"
@@ -452,7 +452,7 @@
                                                 FontFamily="{StaticResource FluentIconFontFamily}"
                                                 FontSize="12"
                                                 Foreground="{DynamicResource FloatBarForeground}"
-                                                Glyph="" />
+                                                Glyph="&#xe949;" />
                                         </Button>
                                         <Button
                                             Width="30"
@@ -466,7 +466,7 @@
                                                 FontFamily="{StaticResource FluentIconFontFamily}"
                                                 FontSize="12"
                                                 Foreground="{DynamicResource FloatBarForeground}"
-                                                Glyph="" />
+                                                Glyph="&#xe72c;" />
                                         </Button>
                                     </ikw:SimpleStackPanel>
                                 </Border>
@@ -487,7 +487,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xee71;" />
                                         <TextBlock
                                             VerticalAlignment="Center"
                                             FontSize="14"
@@ -512,7 +512,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource FloatBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe74d;" />
                                         <TextBlock
                                             VerticalAlignment="Center"
                                             FontSize="14"
@@ -533,7 +533,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="14"
                                         Foreground="{DynamicResource FloatBarForeground}"
-                                        Glyph="" />
+                                        Glyph="&#xe790;" />
                                     <TextBlock
                                         Margin="0,0,2,0"
                                         VerticalAlignment="Center"
@@ -698,30 +698,8 @@
                         <SolidColorBrush x:Key="{x:Static ui:ThemeKeys.ButtonBackgroundPointerOverKey}" Color="{DynamicResource BoardBarButtonBackgroundPointerOverKey}" />
                         <SolidColorBrush x:Key="{x:Static ui:ThemeKeys.ButtonBackgroundPressedKey}" Color="{DynamicResource BoardBarButtonButtonBackgroundPressedKey}" />
                         <!--  定义按钮样式  -->
-                        <Style TargetType="Button">
-                            <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundKey}}" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border
-                                            Background="{TemplateBinding Background}"
-                                            BorderBrush="{TemplateBinding BorderBrush}"
-                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                            CornerRadius="5">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundPointerOverKey}}" />
-                                            </Trigger>
-                                            <Trigger Property="IsPressed" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundPressedKey}}" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
+                        <!--  按钮样式：WPFUI 风格自绘无边框按钮（App 级统一样式：透明底 + 悬停/按下叠加反馈）  -->
+                        <Style TargetType="Button" BasedOn="{StaticResource AppToolbarButtonStyle}" />
                     </Grid.Resources>
                     <ikw:SimpleStackPanel x:Name="BlackboardLeftBarPanel" Orientation="Horizontal">
                         <Button
@@ -746,7 +724,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="" />
+                                        Glyph="&#xe760;" />
                                     <TextBlock
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Bottom"
@@ -805,7 +783,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph=""
+                                        Glyph="&#xecc8;"
                                         IsEnabled="True"
                                         IsEnabledChanged="Element_IsEnabledChanged" />
                                     <ui:FontIcon
@@ -816,7 +794,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph=""
+                                        Glyph="&#xe761;"
                                         Opacity="{Binding ElementName=BoardLeftPannelNextPage1, Path=Opacity}" />
                                     <TextBlock
                                         x:Name="BoardLeftPannelNextPageTextBlock"
@@ -888,30 +866,8 @@
                         <SolidColorBrush x:Key="{x:Static ui:ThemeKeys.ButtonBackgroundPointerOverKey}" Color="{DynamicResource BoardBarButtonBackgroundPointerOverKey}" />
                         <SolidColorBrush x:Key="{x:Static ui:ThemeKeys.ButtonBackgroundPressedKey}" Color="{DynamicResource BoardBarButtonButtonBackgroundPressedKey}" />
                         <!--  定义按钮样式  -->
-                        <Style TargetType="Button">
-                            <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundKey}}" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border
-                                            Background="{TemplateBinding Background}"
-                                            BorderBrush="{TemplateBinding BorderBrush}"
-                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                            CornerRadius="5">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundPointerOverKey}}" />
-                                            </Trigger>
-                                            <Trigger Property="IsPressed" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundPressedKey}}" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
+                        <!--  按钮样式：WPFUI 风格自绘无边框按钮（App 级统一样式：透明底 + 悬停/按下叠加反馈）  -->
+                        <Style TargetType="Button" BasedOn="{StaticResource AppToolbarButtonStyle}" />
                     </Grid.Resources>
                     <ikw:SimpleStackPanel x:Name="BlackboardCenterBarPanel" Orientation="Horizontal">
                         <Button
@@ -937,7 +893,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="28"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="" />
+                                        Glyph="&#xf271;" />
                                     <TextBlock
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Bottom"
@@ -975,7 +931,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe716;" />
                                         <Label
                                             VerticalAlignment="Center"
                                             Content="多指书写"
@@ -1006,7 +962,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe7c2;" />
                                         <Label
                                             VerticalAlignment="Center"
                                             Content="双指移动"
@@ -1037,7 +993,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe740;" />
                                         <Label
                                             VerticalAlignment="Center"
                                             Content="双指缩放"
@@ -1068,7 +1024,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="16"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe7ad;" />
                                         <Label
                                             VerticalAlignment="Center"
                                             Content="双指旋转"
@@ -1110,7 +1066,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="22"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="" />
+                                        Glyph="&#xef1f;" />
                                     <TextBlock
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Bottom"
@@ -1148,7 +1104,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="22"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe958;" />
                                         <ui:FontIcon
                                             Width="10"
                                             Height="22"
@@ -1156,7 +1112,8 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="14"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xf8af;" />
+                                        
                                     </ikw:SimpleStackPanel>
                                     <TextBlock
                                         HorizontalAlignment="Center"
@@ -1195,7 +1152,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="22"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xee56;" />
                                     </ikw:SimpleStackPanel>
                                     <TextBlock
                                         HorizontalAlignment="Center"
@@ -1323,7 +1280,7 @@
                                                             VerticalAlignment="Top"
                                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                                             Foreground="{DynamicResource FloatBarForeground}"
-                                                            Glyph="" />
+                                                            Glyph="&#xe706;" />
                                                         <TextBlock
                                                             x:Name="BoardColorThemeSwitchTextBlock"
                                                             HorizontalAlignment="Center"
@@ -1620,7 +1577,7 @@
                                                             VerticalAlignment="Top"
                                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                                             Foreground="{DynamicResource FloatBarForeground}"
-                                                            Glyph="" />
+                                                            Glyph="&#xe706;" />
                                                         <TextBlock
                                                             x:Name="BoardColorThemeSwitchTextBlockSoft"
                                                             HorizontalAlignment="Center"
@@ -2434,7 +2391,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="22"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe7a7;" />
                                     </ikw:SimpleStackPanel>
                                     <TextBlock
                                         HorizontalAlignment="Center"
@@ -2473,7 +2430,7 @@
                                             FontFamily="{StaticResource FluentIconFontFamily}"
                                             FontSize="22"
                                             Foreground="{DynamicResource BoardBarForeground}"
-                                            Glyph="" />
+                                            Glyph="&#xe7a6;" />
                                     </ikw:SimpleStackPanel>
                                     <TextBlock
                                         HorizontalAlignment="Center"
@@ -2510,30 +2467,8 @@
                         <SolidColorBrush x:Key="{x:Static ui:ThemeKeys.ButtonBackgroundPointerOverKey}" Color="{DynamicResource BoardBarButtonBackgroundPointerOverKey}" />
                         <SolidColorBrush x:Key="{x:Static ui:ThemeKeys.ButtonBackgroundPressedKey}" Color="{DynamicResource BoardBarButtonButtonBackgroundPressedKey}" />
                         <!--  定义按钮样式  -->
-                        <Style TargetType="Button">
-                            <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundKey}}" />
-                            <Setter Property="Template">
-                                <Setter.Value>
-                                    <ControlTemplate TargetType="Button">
-                                        <Border
-                                            Background="{TemplateBinding Background}"
-                                            BorderBrush="{TemplateBinding BorderBrush}"
-                                            BorderThickness="{TemplateBinding BorderThickness}"
-                                            CornerRadius="5">
-                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                        <ControlTemplate.Triggers>
-                                            <Trigger Property="IsMouseOver" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundPointerOverKey}}" />
-                                            </Trigger>
-                                            <Trigger Property="IsPressed" Value="True">
-                                                <Setter Property="Background" Value="{StaticResource {x:Static ui:ThemeKeys.ButtonBackgroundPressedKey}}" />
-                                            </Trigger>
-                                        </ControlTemplate.Triggers>
-                                    </ControlTemplate>
-                                </Setter.Value>
-                            </Setter>
-                        </Style>
+                        <!--  按钮样式：WPFUI 风格自绘无边框按钮（App 级统一样式：透明底 + 悬停/按下叠加反馈）  -->
+                        <Style TargetType="Button" BasedOn="{StaticResource AppToolbarButtonStyle}" />
                     </Grid.Resources>
                     <ikw:SimpleStackPanel x:Name="BlackboardRightBarPanel" Orientation="Horizontal">
                         <Button
@@ -2561,7 +2496,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph=""
+                                        Glyph="&#xecc8;"
                                         IsEnabled="True"
                                         IsEnabledChanged="Element_IsEnabledChanged" />
                                     <TextBlock
@@ -2597,7 +2532,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="" />
+                                        Glyph="&#xe760;" />
                                     <TextBlock
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Bottom"
@@ -2653,7 +2588,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph=""
+                                        Glyph="&#xecc8;"
                                         Opacity="{Binding ElementName=BoardLeftPannelNextPage1, Path=Opacity}" />
                                     <ui:FontIcon
                                         Width="{Binding ElementName=BoardLeftPannelNextPage2, Path=Width}"
@@ -2662,7 +2597,7 @@
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph=""
+                                        Glyph="&#xe761;"
                                         Opacity="{Binding ElementName=BoardLeftPannelNextPage1, Path=Opacity}" />
                                     <TextBlock
                                         HorizontalAlignment="Center"
