@@ -555,13 +555,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             // 尺寸测量（PDFium 逐页，持 PdfiumLock）与墨迹库读取（文件哈希 + SQLite，纯 IO）互不依赖 → 并行
             var sizeTask = Task.Run(() =>
             {
-<<<<<<< Updated upstream
-                var sizeSw = Stopwatch.StartNew();
-                _pdf.OpenDocument(path, password);
-                long openMs = sizeSw.ElapsedMilliseconds;   // 仅打开文档（解析交叉引用/页树）
-=======
                 var sw = Stopwatch.StartNew();
->>>>>>> Stashed changes
                 var pageSizes = new PageSize[_pdf.PageCount];
                 var thumbSizes = new PageSize[_pdf.PageCount];
                 // 同一页只向 PDFium 取一次点尺寸，页面槽位与缩略图槽位由同一结果派生
