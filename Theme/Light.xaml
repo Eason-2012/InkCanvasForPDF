@@ -13,7 +13,7 @@
     <SolidColorBrush x:Key="ItemHoverBackgroundBrush" Color="#F0F0F0"/>
     <SolidColorBrush x:Key="CardBackgroundBrush" Color="White"/>
     <!-- 缩略图侧栏半透明 #FCFCFC 底：透出窗口云母背景（磨砂侧栏效果） -->
-    <SolidColorBrush x:Key="ThumbnailPanelTranslucentBrush" Color="#CCFCFCFC"/>
+    <SolidColorBrush x:Key="ThumbnailPanelTranslucentBrush" Color="#FCFCFC"/>
     <SolidColorBrush x:Key="CardBorderBrush" Color="#DCDCE0"/>
     <SolidColorBrush x:Key="SecondaryForegroundBrush" Color="#666666"/>
     <SolidColorBrush x:Key="AccentBrush" Color="#005FB0"/>

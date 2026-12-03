@@ -48,7 +48,7 @@ public partial class MainWindow : Window
     private EventHandler<TouchEventArgs>? _pdfTouchDownHandler;
     private EventHandler<TouchEventArgs>? _pdfTouchMoveHandler;
     private EventHandler<TouchEventArgs>? _pdfTouchUpHandler;
-    private const double PanInertiaDeceleration = 0.00096;   // 双指平移甩动惯性减速度（DIP/ms²，WPF 惯例值 10×96/1e6：约 1 DIP/ms 初速 ~1s 停下）
+    private const double PanInertiaDeceleration = 0.0015;   // 双指平移甩动惯性减速度（DIP/ms²，0.0015：约 1 DIP/ms 初速 ~0.65s 停下，滑行距离约为 0.00096 的 64%）
     private readonly Dictionary<InkCanvas, Binding> _suppressedEditingBindings = new();   // 抑制前保存的 EditingMode 绑定（恢复时接回）
     private readonly Dictionary<InkCanvas, InkCanvasEditingMode> _suppressedEditingModes = new();   // 无绑定时的原模式（恢复用）
     private readonly Dictionary<InkCanvas, int> _suppressedStrokeBase = new();   // 手势抑制开始时的笔画基线（恢复时删掉之后新增的）
@@ -58,7 +58,12 @@ public partial class MainWindow : Window
     private bool _pdfGestureKeepStroke;                       // 本次手势是否保留被中断笔画
     private bool _pdfGestureKeepErase;                        // 本次手势是否保留已擦内容（橡皮 ≥100ms）
     private readonly Dictionary<InkCanvas, bool> _gestureKeepPending = new();   // 该画布待保留的那一笔尚未提交
+    private bool _gestureEndedCommitWindow;   // 手势已恢复、但晚到的原生提交仍按"保留/丢弃"规则处理（下一次主输入按下即关闭）
     private bool _pendingInkRestore;          // 手势结束后的恢复已排队（防重复调度）
+    // 手写笔抬笔提交：TouchUp 只覆盖触摸，笔擦除必须由 StylusUp 补提交（延迟到 Background，含 InkCanvas 收尾的 StrokesChanged）
+    private StylusEventHandler? _pageStylusUpHandler;              // 必须是 UIElement.StylusUpEvent 的委托类型，否则 RemoveHandler 抛类型不匹配
+    private StylusDownEventHandler? _pageStylusDownHandler;        // 同上（StylusDownEvent）
+    private bool _eraserFlushQueued;          // Background 提交已排队（防同帧重复排队）
     private bool _wasHidden;          // 窗口曾最小化：恢复前台时用多帧 Opacity 遮罩掩盖位图纹理重传白闪
     private EventHandler? _restoreFrameHandler;   // 多帧遮罩的渲染帧订阅
     private DispatcherTimer? _restoreMaskTimer;   // 兜底：防帧事件异常导致窗口长期透明
@@ -79,6 +84,9 @@ public partial class MainWindow : Window
     private StrokeCollection? ReplacedStroke;       // 面积擦原笔画累加器（画板同名字段等价）
     private StrokeCollection? AddedStroke;          // 面积擦拆分笔画累加器
     private StrokeCollection? _eraseTargetStrokes;  // 本批所属页集合
+    private int _eraseBatchSerial;                  // 当前擦除批次的出生序号（0 = 无批次）
+    private int _eraseBatchSerialSeq;               // 批次序号自增
+    private int _gestureEraseBaseSerial;            // 本手势第一指落下时的批次序号（0 = 当时无批次）
     private readonly Dictionary<StrokeCollection, int> _trackedStrokePages = new();
     private readonly HashSet<InkCanvas> _pageInkCanvases = new();                          // 页面画布（切橡皮时统一设置 EraserShape，保证黑板擦指针首显；HashSet 防 Loaded 重复登记，O(1) 查找）
     private readonly HashSet<InkCanvas> _palmEraseCanvases = new();                          // 正在做手掌擦除的页面画布（面积擦历史需走平铺累加器，抬手统一恢复绑定）
@@ -390,6 +398,9 @@ public partial class MainWindow : Window
         _pdfTouchDownHandler = new EventHandler<TouchEventArgs>(PdfView_PreviewTouchDown);
         _pdfTouchMoveHandler = new EventHandler<TouchEventArgs>(PdfView_PreviewTouchMove);
         _pdfTouchUpHandler = new EventHandler<TouchEventArgs>(PdfView_PreviewTouchUp);
+        // 手写笔入口（同样挂页面画布）：Up 补提交擦除批次（TouchUp 不覆盖笔），Down 关闭上一手势的晚到提交窗口
+        _pageStylusUpHandler = new StylusEventHandler(PageCanvas_StylusUp);
+        _pageStylusDownHandler = new StylusDownEventHandler(PageCanvas_StylusDown);
         // Move/Up 挂祖先 ScrollViewer：切 None 释放触摸捕获后触摸归属会变，
         // 只有祖先的隧道事件在任何归属下都能收到（页画布在捕获转移后收不到 Move → 距离不更新 → 缩放失效）。
         // Down 挂页面画布（见 InkCanvas_Loaded）：停墨入口需要元素级可靠触发。
@@ -451,6 +462,8 @@ public partial class MainWindow : Window
             {
                 if (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser)
                     UpdateEraserShapes();
+                // 工具切换即提交未落账的擦除批次（笔擦除拿不到 TouchUp，避免批次跨工具/跨手势滞留后被回滚）
+                ScheduleEraserBatchFlush();
                 // 选择工具手势守卫（ICA BtnSelect_Click 语义）：选择模式关闭页面画布 Manipulation，防双指手势打架；
                 // 切出时恢复 Manipulation 并清空选区/隐藏选择 UI（ICA 切工具即退出选择）
                 if (_viewModel.InkTool.ActiveTool == InkToolMode.Select)
@@ -1311,6 +1324,9 @@ public partial class MainWindow : Window
         _pdfActiveTouchIds[e.TouchDevice.Id] = e.TouchDevice;
         if (_pdfActiveTouchIds.Count == 1)
         {
+            if (!_inkGestureSuppressed)
+                CloseGestureCommitWindow();   // 新的主输入开始：上一手势的晚到提交窗口关闭（抑制中的恢复还要用基线，不在此清）
+            _gestureEraseBaseSerial = _eraseBatchSerial;   // 记录手势开始前是否已有遗留擦除批次
             _pdfFirstTouchDownMs = Environment.TickCount64;   // 第一指落笔时刻 = 在绘笔画最早点时刻（保留判定用）
             _pdfPinchDist = 0;
             _pdfLastCentroid = null;
@@ -1339,13 +1355,15 @@ public partial class MainWindow : Window
             return;
 
         // 橡皮：≥100ms 的擦除落账保留；<100ms 仍回滚（双指缩放不留痕）。须在基线记录之前：回滚会改变 Strokes.Count
+        // 手势开始前就存在的批次（笔擦除未及时提交等）一律只提交、绝不回滚，防"擦掉的全回来"
         _pdfGestureKeepErase = false;
         if (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser)
         {
             long age = _pdfFirstTouchDownMs == 0 ? -1 : Environment.TickCount64 - _pdfFirstTouchDownMs;
             _pdfGestureKeepErase = age >= StrokeKeepMinAgeMs;
-            if (_pdfGestureKeepErase)
-                FlushEraserBatch();              // 已擦部分提交为一条擦除历史（保留）
+            bool staleBatch = _eraseBatchSerial != 0 && _eraseBatchSerial == _gestureEraseBaseSerial;
+            if (_pdfGestureKeepErase || staleBatch)
+                FlushEraserBatch();              // 已擦部分/遗留批次提交为一条擦除历史（保留）
             else
             {
                 try { RevertEraserBatchForGesture(); }
@@ -1531,11 +1549,10 @@ public partial class MainWindow : Window
         finally
         {
             _currentCommitType = prev;
-            _suppressedStrokeBase.Clear();
+            // 基线与保留标记暂不清：手势恢复后仍可能有 WPF 晚到的原生提交，
+            // 由 PageInkCanvas_StrokeCollected 的"手势结束窗口"按保留/丢弃规则处理，下一次主输入按下时统一清。
         }
 
-        // 保留模式下仍有未消费标记 = InkCanvas 没把被中断的那一笔提交出来（墨迹已丢）。
-        _gestureKeepPending.Clear();
         _pdfGestureKeepStroke = false;
 
         foreach (var (canvas, binding) in _suppressedEditingBindings)
@@ -1551,6 +1568,7 @@ public partial class MainWindow : Window
             UpdateEraserShapes();            // 恢复真实橡皮形状（按当前面积擦/墨迹擦模式）
         }
         _pdfGestureKeepErase = false;
+        _gestureEndedCommitWindow = true;   // 打开晚到提交窗口：下一次主输入按下（或鼠标按下）时关闭
     }
 
     /// <summary>Ctrl + 滚轮缩放：以鼠标指针位置为锚点，同步布局后补偿偏移，避免异步补偿造成的闪烁。</summary>
@@ -1782,6 +1800,18 @@ public partial class MainWindow : Window
             inkCanvas.RemoveHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler);
             inkCanvas.AddHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler, true);
         }
+        // 手写笔入口：InkCanvas 会处理笔事件，必须 handledEventsToo；Up 补提交擦除批次（TouchUp 不覆盖笔），
+        // Down 关闭上一手势的晚到提交窗口（新手输入开始，窗口内不再有合法笔画）
+        if (_pageStylusUpHandler != null)
+        {
+            inkCanvas.RemoveHandler(UIElement.StylusUpEvent, _pageStylusUpHandler);
+            inkCanvas.AddHandler(UIElement.StylusUpEvent, _pageStylusUpHandler, true);
+        }
+        if (_pageStylusDownHandler != null)
+        {
+            inkCanvas.RemoveHandler(UIElement.StylusDownEvent, _pageStylusDownHandler);
+            inkCanvas.AddHandler(UIElement.StylusDownEvent, _pageStylusDownHandler, true);
+        }
         // 触摸捕获丢失兜底：Up 可能收不到，残留 id 会让后续 100ms 判定恒 false
         inkCanvas.LostTouchCapture -= PageCanvas_LostTouchCapture;
         inkCanvas.LostTouchCapture += PageCanvas_LostTouchCapture;
@@ -1955,6 +1985,11 @@ public partial class MainWindow : Window
         // 双指手势触摸入口随页面摘除（Down 挂在本画布；Move/Up 在 ScrollViewer 上常驻）
         if (_pdfTouchDownHandler != null)
             pageCanvas.RemoveHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler);
+        // 手写笔入口随页面摘除
+        if (_pageStylusUpHandler != null)
+            pageCanvas.RemoveHandler(UIElement.StylusUpEvent, _pageStylusUpHandler);
+        if (_pageStylusDownHandler != null)
+            pageCanvas.RemoveHandler(UIElement.StylusDownEvent, _pageStylusDownHandler);
         pageCanvas.LostTouchCapture -= PageCanvas_LostTouchCapture;
     }
 
@@ -1963,7 +1998,9 @@ public partial class MainWindow : Window
     {
         if (e.TouchDevice == null)
             return;
-        if (_pdfActiveTouchIds.Remove(e.TouchDevice.Id))
+        // 仅剔除真正抬起的设备：Manipulation/缩放接管捕获也会触发本事件，手指仍按着时删除 id 会让计数提前归零 →
+        // RestoreSuppressedInk 提前执行、首指时间被清零（长笔画被误判 <100ms），湿墨被中止后抬手冒出 WPF 原生笔画
+        if (!e.TouchDevice.IsActive && _pdfActiveTouchIds.Remove(e.TouchDevice.Id))
             _pdfTouchPoints.Remove(e.TouchDevice.Id);
         // 形状手绘同样依赖本画布的抬指：捕获丢失时清掉输入门控，防 shapeTouchIds 残留导致后续画不上。
         // 仅清已失活设备：Manipulation 接管捕获也会触发本事件，手指仍按着时不能把活动 id 删掉
@@ -1974,7 +2011,7 @@ public partial class MainWindow : Window
                 shapeIsWaitUntilNextTouchDown = false;
         }
         EndPalmEraseForDevice(e.TouchDevice.Id);   // 捕获丢失时同样结束手掌擦除，防残留状态
-        if (_pdfActiveTouchIds.Count == 0)
+        if (_pdfActiveTouchIds.Count == 0 && !e.TouchDevice.IsActive)
         {
             _pdfTouchPoints.Clear();
             _pdfFirstTouchDownMs = 0;
@@ -2238,6 +2275,9 @@ public partial class MainWindow : Window
         _suppressedEditingBindings.Clear();
         _suppressedEditingModes.Clear();
         _gestureKeepPending.Clear();
+        _gestureEndedCommitWindow = false;
+        _eraseBatchSerial = 0;
+        _gestureEraseBaseSerial = 0;
         ResetShapeInputState();
         PagesScrollViewer.IsManipulationEnabled = true;   // 新文档页面按当前工具重新挂载时再按形状模式设置
     }
@@ -2260,9 +2300,12 @@ public partial class MainWindow : Window
     {
         try
         {
-            // 双指手势抑制期间：原生管线偶尔仍会把被中断的笔画提交出来 → 整笔移除（CodeInput 门，不写撤销历史）。
-            // 自绘笔画不在此列。停墨保留模式下这一笔改为保住（不 return，继续走下方正常收笔处理）。
-            if (_inkGestureSuppressed && !e.Stroke.ContainsPropertyData(TimePressureController.SelfDrawnDeviceGuid)
+            // 双指手势抑制期间（以及手势刚恢复后的晚到提交窗口）：原生管线偶尔仍会把被中断的笔画提交出来
+            // → 整笔移除（CodeInput 门，不写撤销历史）。自绘笔画不在此列。停墨保留模式下这一笔改为保住
+            // （不 return，继续走下方正常收笔处理）。窗口内不会有合法新笔：任何新手输入都会先 CloseGestureCommitWindow。
+            bool lateWindow = !_inkGestureSuppressed && _gestureEndedCommitWindow;
+            if ((_inkGestureSuppressed || lateWindow)
+                && !e.Stroke.ContainsPropertyData(TimePressureController.SelfDrawnDeviceGuid)
                 && sender is InkCanvas gestureCanvas && gestureCanvas.Strokes.Contains(e.Stroke))
             {
                 if (_gestureKeepPending.TryGetValue(gestureCanvas, out bool keepPending) && keepPending
@@ -2505,6 +2548,10 @@ public partial class MainWindow : Window
         if (sender is not InkCanvas inkCanvas)
             return;
 
+        // 新的鼠标输入开始：上一手势的晚到提交窗口关闭（手势抑制中不清，恢复还要用基线）
+        if (!_inkGestureSuppressed)
+            CloseGestureCommitWindow();
+
         // 手掌擦除中：形状已由 PageCanvas_PalmTouchDown 按触点接触面积设好，不要被橡皮粗细覆盖
         if (_palmEraseCanvases.Contains(inkCanvas))
             return;
@@ -2668,7 +2715,7 @@ public partial class MainWindow : Window
 
         // 双指手势期间橡皮批处理只累积（结束时统一回滚）；中途提交会让手势末尾无批次可回补
         if (!(_inkGestureSuppressed && _viewModel.InkTool.ActiveTool == InkToolMode.Eraser))
-            FlushEraserBatch();
+            ScheduleEraserBatchFlush();
     }
 
     /// <summary>面积擦抬手（触摸/手写笔）：画板 Main_Grid_TouchUp 等价——提升的 MouseUp 时机不可靠，
@@ -2680,9 +2727,42 @@ public partial class MainWindow : Window
             return;
 
         if (!(_inkGestureSuppressed && _viewModel.InkTool.ActiveTool == InkToolMode.Eraser))
-            FlushEraserBatch();   // 双指手势期间橡皮批处理只累积（结束时回滚），其余照旧提交
+            ScheduleEraserBatchFlush();   // 双指手势期间橡皮批处理只累积（结束时回滚），其余照旧提交
 
         EndPalmEraseForDevice(e.TouchDevice.Id);   // 画布能收到 Up 时照常清理（幂等兜底；主出口在 ScrollViewer 隧道）
+    }
+
+    /// <summary>手写笔抬手：TouchUp 只覆盖触摸，笔擦除必须在这里补提交（InkCanvas 会处理笔事件，故用 handledEventsToo 挂载）。</summary>
+    private void PageCanvas_StylusUp(object? sender, StylusEventArgs e) => ScheduleEraserBatchFlush();
+
+    /// <summary>手写笔落下：新的主输入开始 → 关闭上一手势的晚到提交窗口（手势抑制中不清，恢复还要用基线）。</summary>
+    private void PageCanvas_StylusDown(object? sender, StylusDownEventArgs e)
+    {
+        if (!_inkGestureSuppressed)
+            CloseGestureCommitWindow();
+    }
+
+    /// <summary>把擦除批处理提交延迟到 Background：PreviewMouseUp/TouchUp 早于 InkCanvas 收尾，
+    /// 收尾补发的 StrokesChanged 必须在提交前完成，否则批处理会滞留并被下一次双指手势回滚。</summary>
+    private void ScheduleEraserBatchFlush()
+    {
+        if (_eraserFlushQueued)
+            return;
+        _eraserFlushQueued = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        {
+            _eraserFlushQueued = false;
+            if (!(_inkGestureSuppressed && _viewModel.InkTool.ActiveTool == InkToolMode.Eraser))
+                FlushEraserBatch();
+        }));
+    }
+
+    /// <summary>关闭"手势结束后的晚到提交窗口"：新手输入按下时调用，清掉上一手势的基线与保留标记。</summary>
+    private void CloseGestureCommitWindow()
+    {
+        _gestureEndedCommitWindow = false;
+        _gestureKeepPending.Clear();
+        _suppressedStrokeBase.Clear();
     }
 
     /// <summary>累加器存在即无条件提交并复位（画板 inkCanvas_MouseUp L258-266 逐行等价）。</summary>
@@ -2694,6 +2774,7 @@ public partial class MainWindow : Window
             AddedStroke = null;
             ReplacedStroke = null;
             _eraseTargetStrokes = null;
+            _eraseBatchSerial = 0;   // 批次已落账：后续手势不可能再回滚它
             if (_dirtyThumbPages.Count > 0)
                 RestartThumbInkRefreshTimer();   // 擦除手势结束：启动 500ms 刷新（脏页可能含擦除前的其他页）
         }
@@ -2706,6 +2787,12 @@ public partial class MainWindow : Window
         if (_viewModel.InkTool.ActiveTool != InkToolMode.Eraser
             || _eraseTargetStrokes == null || (ReplacedStroke == null && AddedStroke == null))
             return;
+        // 批次在本手势第一指落下前就已存在（笔擦除未及时提交等遗留）：只提交，绝不回滚，防"擦掉的全回来"
+        if (_eraseBatchSerial != 0 && _eraseBatchSerial == _gestureEraseBaseSerial)
+        {
+            FlushEraserBatch();
+            return;
+        }
         ConsoleLog.Write("橡皮", $"双指手势回滚: 原笔画={ReplacedStroke?.Count ?? 0}, 片段={AddedStroke?.Count ?? 0}");
         var savedCommitType = _currentCommitType;
         _currentCommitType = CommitReason.CodeInput;
@@ -2736,6 +2823,7 @@ public partial class MainWindow : Window
             AddedStroke = null;
             ReplacedStroke = null;
             _eraseTargetStrokes = null;
+            _eraseBatchSerial = 0;
         }
     }
 
@@ -2781,6 +2869,8 @@ public partial class MainWindow : Window
         if ((e.Added.Count != 0 || e.Removed.Count != 0)
             && (eraserTool || (palmErasing && e.Removed.Count != 0)))
         {
+            if (AddedStroke == null && ReplacedStroke == null)
+                _eraseBatchSerial = ++_eraseBatchSerialSeq;   // 新批次出生：记序号，供手势判定"是否本手势产生"
             AddedStroke ??= new StrokeCollection();
             ReplacedStroke ??= new StrokeCollection();
             _eraseTargetStrokes ??= strokes;
