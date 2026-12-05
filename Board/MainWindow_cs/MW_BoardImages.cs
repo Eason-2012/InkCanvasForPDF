@@ -89,14 +89,60 @@ namespace InkCanvasForPDF.Board
             InkCanvas.SetTop(image, Math.Max(0, (canvasHeight - height) / 2));
             inkCanvas.Children.Add(image);
             MarkBoardImagesDirty();
+            BeginTempSelectForInsertedImage(image);
+        }
 
-            // 导入后默认单独选中该图片（切到选择工具，与 SymbolIconSelect_Click 同款工具态）
+        // ═══ 插入媒体后的临时选择态 ═══
+
+        /// <summary>true = 当前选择模式由“插入媒体”临时建立；用户点空白取消选中时自动还原插入前工具。</summary>
+        private bool _mediaInsertTempSelect;
+        /// <summary>插入前的 InkCanvas 编辑模式（Select/Ink/EraseByPoint/EraseByStroke/None）。</summary>
+        private InkCanvasEditingMode _mediaInsertPrevEditingMode;
+        /// <summary>插入前的图形模式（0=非图形）。</summary>
+        private int _mediaInsertPrevShapeMode;
+
+        /// <summary>插入媒体后：记录插入前工具，临时切到选择并只选中新图片。</summary>
+        private void BeginTempSelectForInsertedImage(Image image)
+        {
+            _mediaInsertPrevEditingMode = inkCanvas.EditingMode;
+            _mediaInsertPrevShapeMode = drawingShapeMode;
+
             forceEraser = true;
             drawingShapeMode = 0;
             inkCanvas.IsManipulationEnabled = false;
             inkCanvas.EditingMode = InkCanvasEditingMode.Select;
             inkCanvas.Select(new StrokeCollection(), new List<UIElement> { image });
             HideSubPanels("select");
+            _mediaInsertTempSelect = true;   // 必须在程序化 Select 之后置位，避免 SelectionChanged 误判为“用户手动选中”
+        }
+
+        /// <summary>临时选择态下取消选中：还原插入前的工具模式。</summary>
+        private void RestoreToolAfterMediaInsert()
+        {
+            if (!_mediaInsertTempSelect) return;
+            _mediaInsertTempSelect = false;
+            if (currentMode != 1) return;                       // 已退出画板：不恢复
+            if (_mediaInsertPrevEditingMode == InkCanvasEditingMode.Select) return;   // 插入前本就是选择模式
+
+            if (_mediaInsertPrevShapeMode != 0)
+            {
+                SelectShape(_mediaInsertPrevShapeMode, false);  // 图形工具：恢复形状模式与高亮
+                return;
+            }
+            if (_mediaInsertPrevEditingMode is InkCanvasEditingMode.EraseByPoint or InkCanvasEditingMode.EraseByStroke)
+            {
+                ApplyBoardEraserMode();                         // 橡皮工具：恢复面积擦/墨迹擦与橡皮光标
+                HideSubPanels("eraser");
+                return;
+            }
+            // 其余（画笔/颜色菜单/无工具）：恢复画笔
+            forceEraser = false;
+            drawingShapeMode = 0;
+            inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
+            inkCanvas.IsManipulationEnabled = true;
+            CancelSingleFingerDragMode();
+            isLongPressSelected = false;
+            HideSubPanels("pen", true);
         }
 
         // ═══ 选择状态标记（持久化去抖用） ═══

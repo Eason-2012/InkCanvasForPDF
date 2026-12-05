@@ -390,6 +390,7 @@ namespace InkCanvasForPDF.Board
 
         private void BtnSelect_Click(object sender, RoutedEventArgs e)
         {
+            _mediaInsertTempSelect = false;   // 手动点选择工具 = 用户接管，之后不再自动切回
             forceEraser = true;
             drawingShapeMode = 0;
             inkCanvas.IsManipulationEnabled = false;
@@ -437,9 +438,11 @@ namespace InkCanvasForPDF.Board
             if (InkCanvasImageHelper.IsNotCanvasElementSelected(inkCanvas))
             {
                 GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
+                RestoreToolAfterMediaInsert();   // 插入媒体后点空白取消选中 → 切回插入前的工具
             }
             else
             {
+                _mediaInsertTempSelect = false;  // 用户手动选中了对象：取消临时态，不再自动切回
                 if (currentMode == 0)
                 {
                     TextSelectionCloneToNewBoard.Text = "衍至画板";

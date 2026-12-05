@@ -149,6 +149,9 @@ namespace InkCanvasForPDF.Board
         {
             // 停顿强制识别提交在绘笔画时会瞬时切模式：内部切换不触发本处理器的副作用
             if (_pauseCommitSwitchingMode || _multiTouchModeGuard) return;
+            // 用户手动切到非选择工具（画笔/橡皮/图形）：取消“插入媒体临时选择”自动还原
+            if (_mediaInsertTempSelect && inkCanvas.EditingMode != InkCanvasEditingMode.Select)
+                _mediaInsertTempSelect = false;
             // 多触摸画笔模式：固定 None，让时间笔锋叠加层成为唯一收墨管线。
             // 否则每根手指 TouchDown 切模式都会让 InkCanvas 释放笔捕获 → LostStylusCapture 误杀活会话，
             // 湿墨丢失后退回等宽 StrokeVisual 预览（"落笔即最终粗细"、"只有一根有笔锋"、偶发丢一根）。
