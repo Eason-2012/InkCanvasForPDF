@@ -33,7 +33,7 @@ namespace InkCanvasForPDF.Board
                 inkCanvas.TouchDown -= MainWindow_TouchDown;
                 inkCanvas.TouchDown += Main_Grid_TouchDown;
                 inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
-                inkCanvas.Children.Clear();
+                ClearTransientInkVisuals();
             }
             else
             {
@@ -42,7 +42,7 @@ namespace InkCanvasForPDF.Board
                 inkCanvas.StylusUp += MainWindow_StylusUp;
                 inkCanvas.TouchDown += MainWindow_TouchDown;
                 inkCanvas.TouchDown -= Main_Grid_TouchDown;
-                inkCanvas.Children.Clear();
+                ClearTransientInkVisuals();
                 isInMultiTouchMode = true;
                 inkCanvas.EditingMode = InkCanvasEditingMode.Ink;   // 先给工具态，再由下面压到单一收墨管线（None）
                 ApplyMultiTouchEditingMode();
@@ -143,7 +143,7 @@ namespace InkCanvasForPDF.Board
                 TouchDownPointsList.Remove(e.StylusDevice.Id);
                 if (dec.Count == 0)
                 {
-                    inkCanvas.Children.Clear();
+                    ClearTransientInkVisuals();
                     StrokeVisualList.Clear();
                     VisualCanvasList.Clear();
                     TouchDownPointsList.Clear();

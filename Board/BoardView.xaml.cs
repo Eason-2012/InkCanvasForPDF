@@ -354,6 +354,7 @@ namespace InkCanvasForPDF.Board
             Helpers.AnimationsHelper.ShowWithSlideFromBottomAndFade(BlackboardRightSide);
 
             RestoreStrokes();      // 还原本槽位上次退出时保存的墨迹
+            AttachSlotImages();    // 还原本槽位上次退出时保存的图片
             // 恢复上次启用的画笔类型（含荧光笔）、粗细与记忆色（同 PDF 打开恢复；仅记忆色非法/与画布同色时黑白兜底）；
             // 压感随硬/软笔联动（复用现有 ColorSwitchCheck/CheckColorTheme 刷新，逻辑保留）
             ApplyBoardInkType(Math.Clamp(Settings.Canvas.LastPenKind, 0, 2));
@@ -379,6 +380,7 @@ namespace InkCanvasForPDF.Board
             }
 
             SaveStrokes();         // 本页墨迹 → TimeMachineHistories[CurrentWhiteboardIndex]
+            DetachCurrentImages(); // 本页图片 → 槽位缓存（下次进入画板恢复）
             ClearStrokes(true);
             HideSubPanelsImmediately();
             PopupFlyAnimator.FlyOut(BoardShapePalette, BoardBorderDrawShape);   // Popup 不随按钮条隐藏，退出画板显式关（含图形菜单，滑出动画）

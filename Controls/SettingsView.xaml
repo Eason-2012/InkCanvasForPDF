@@ -241,6 +241,22 @@
                                     <ic:FluentIcon Icon="PanelBottom" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsExpander.HeaderIcon>
                                 <ui:SettingsExpander.Items>
+                            <ui:SettingsCard Header="预设位置">
+                                <ui:SettingsCard.HeaderIcon>
+                                    <ic:FluentIcon Icon="PanelBottom" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
+                                </ui:SettingsCard.HeaderIcon>
+                                <ComboBox x:Name="ComboBoxFloatingBarPosition"
+                                          MinWidth="130" HorizontalAlignment="Right"
+                                          SelectionChanged="ComboBoxFloatingBarPosition_SelectionChanged">
+                                    <ComboBoxItem Content="左上角"/>
+                                    <ComboBoxItem Content="中上侧"/>
+                                    <ComboBoxItem Content="右上角"/>
+                                    <ComboBoxItem Content="左下角"/>
+                                    <ComboBoxItem Content="中下侧"/>
+                                    <ComboBoxItem Content="右下角"/>
+                                </ComboBox>
+                            </ui:SettingsCard>
+
                             <ui:SettingsCard Header="显示文字注释">
                                 <ui:SettingsCard.HeaderIcon>
                                     <ic:FluentIcon Icon="SlideText" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
@@ -256,54 +272,43 @@
                                     <ic:FluentIcon Icon="ZoomIn" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
-                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
-                                               TextAlignment="Right">
-                                        <Run x:Name="FloatingBarScaleValue" Text="100%"/>
-                                    </TextBlock>
-                                    <Slider x:Name="FloatingBarScaleSlider"
-                                            IsMoveToPointEnabled="True"
-                                            Minimum="50" Maximum="150" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="220"
-                                            ValueChanged="FloatingBarScaleSlider_ValueChanged"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="%" VerticalAlignment="Center" FontSize="16"
+                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="FloatingBarScaleBox"
+                                             Width="80"
+                                             VerticalAlignment="Center"
+                                             LostFocus="BarNumberBox_LostFocus"
+                                             KeyDown="BarNumberBox_KeyDown"/>
                                 </DockPanel>
                             </ui:SettingsCard>
 
-                            <ui:SettingsCard Header="底部边距">
+                            <ui:SettingsCard x:Name="CardFloatingBarVerticalMargin" Header="底部边距">
                                 <ui:SettingsCard.HeaderIcon>
-                                    <ic:FluentIcon Icon="PaddingDown" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
+                                    <ic:FluentIcon x:Name="FloatingBarVerticalMarginIcon" Icon="PaddingDown" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
-                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
-                                               TextAlignment="Right">
-                                        <Run x:Name="FloatingBarBottomMarginValue" Text="16px"/>
-                                    </TextBlock>
-                                    <Slider x:Name="FloatingBarBottomMarginSlider"
-                                            IsMoveToPointEnabled="True"
-                                            Minimum="0" Maximum="50" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="220"
-                                            Value="{Binding Settings.FloatingBarBottomMargin, Mode=TwoWay}"
-                                            ValueChanged="FloatingBarBottomMarginSlider_ValueChanged"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="px" VerticalAlignment="Center" FontSize="16"
+                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="FloatingBarVerticalMarginBox"
+                                             Width="80"
+                                             VerticalAlignment="Center"
+                                             LostFocus="BarNumberBox_LostFocus"
+                                             KeyDown="BarNumberBox_KeyDown"/>
                                 </DockPanel>
                             </ui:SettingsCard>
 
-                            <ui:SettingsCard Header="右侧边距">
+                            <ui:SettingsCard x:Name="CardFloatingBarSideMargin" Header="右侧边距">
                                 <ui:SettingsCard.HeaderIcon>
-                                    <ic:FluentIcon Icon="PaddingRight" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
+                                    <ic:FluentIcon x:Name="FloatingBarSideMarginIcon" Icon="PaddingRight" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
-                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
-                                               TextAlignment="Right">
-                                        <Run x:Name="FloatingBarRightMarginValue" Text="16px"/>
-                                    </TextBlock>
-                                    <Slider x:Name="FloatingBarRightMarginSlider"
-                                            IsMoveToPointEnabled="True"
-                                            Minimum="0" Maximum="50" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="220"
-                                            Value="{Binding Settings.FloatingBarRightMargin, Mode=TwoWay}"
-                                            ValueChanged="FloatingBarRightMarginSlider_ValueChanged"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="px" VerticalAlignment="Center" FontSize="16"
+                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="FloatingBarSideMarginBox"
+                                             Width="80"
+                                             VerticalAlignment="Center"
+                                             LostFocus="BarNumberBox_LostFocus"
+                                             KeyDown="BarNumberBox_KeyDown"/>
                                 </DockPanel>
                             </ui:SettingsCard>
 
@@ -312,16 +317,13 @@
                                     <ic:FluentIcon Icon="Blur" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
-                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
-                                               TextAlignment="Right">
-                                        <Run x:Name="FloatingBarOpacityValue" Text="75%"/>
-                                    </TextBlock>
-                                    <Slider x:Name="FloatingBarOpacitySlider"
-                                            IsMoveToPointEnabled="True"
-                                            Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="220"
-                                            ValueChanged="FloatingBarOpacitySlider_ValueChanged"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="%" VerticalAlignment="Center" FontSize="16"
+                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="FloatingBarOpacityBox"
+                                             Width="80"
+                                             VerticalAlignment="Center"
+                                             LostFocus="BarNumberBox_LostFocus"
+                                             KeyDown="BarNumberBox_KeyDown"/>
                                 </DockPanel>
                             </ui:SettingsCard>
 
@@ -512,16 +514,13 @@
                                     <ic:FluentIcon Icon="ZoomIn" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
-                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
-                                               TextAlignment="Right">
-                                        <Run x:Name="BlackboardScaleValue" Text="100%"/>
-                                    </TextBlock>
-                                    <Slider x:Name="BlackboardScaleSlider"
-                                            IsMoveToPointEnabled="True"
-                                            Minimum="50" Maximum="150" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="220"
-                                            ValueChanged="BlackboardScaleSlider_ValueChanged"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="%" VerticalAlignment="Center" FontSize="16"
+                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="BlackboardScaleBox"
+                                             Width="80"
+                                             VerticalAlignment="Center"
+                                             LostFocus="BarNumberBox_LostFocus"
+                                             KeyDown="BarNumberBox_KeyDown"/>
                                 </DockPanel>
                             </ui:SettingsCard>
 
@@ -530,17 +529,13 @@
                                     <ic:FluentIcon Icon="PaddingDown" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
-                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
-                                               TextAlignment="Right">
-                                        <Run x:Name="BlackboardBottomMarginValue" Text="5px"/>
-                                    </TextBlock>
-                                    <Slider x:Name="BlackboardBottomMarginSlider"
-                                            IsMoveToPointEnabled="True"
-                                            Minimum="0" Maximum="50" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="220"
-                                            Value="{Binding Settings.BlackboardBarBottomMargin, Mode=TwoWay}"
-                                            ValueChanged="BlackboardBottomMarginSlider_ValueChanged"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="px" VerticalAlignment="Center" FontSize="16"
+                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="BlackboardBottomMarginBox"
+                                             Width="80"
+                                             VerticalAlignment="Center"
+                                             LostFocus="BarNumberBox_LostFocus"
+                                             KeyDown="BarNumberBox_KeyDown"/>
                                 </DockPanel>
                             </ui:SettingsCard>
 
@@ -549,16 +544,13 @@
                                     <ic:FluentIcon Icon="Blur" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
                                 <DockPanel>
-                                    <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
-                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
-                                               TextAlignment="Right">
-                                        <Run x:Name="BlackboardOpacityValue" Text="75%"/>
-                                    </TextBlock>
-                                    <Slider x:Name="BlackboardOpacitySlider"
-                                            IsMoveToPointEnabled="True"
-                                            Minimum="0" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="220"
-                                            ValueChanged="BlackboardOpacitySlider_ValueChanged"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="%" VerticalAlignment="Center" FontSize="16"
+                                               Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="8,0,0,0"/>
+                                    <TextBox x:Name="BlackboardOpacityBox"
+                                             Width="80"
+                                             VerticalAlignment="Center"
+                                             LostFocus="BarNumberBox_LostFocus"
+                                             KeyDown="BarNumberBox_KeyDown"/>
                                 </DockPanel>
                             </ui:SettingsCard>
                                 </ui:SettingsExpander.Items>

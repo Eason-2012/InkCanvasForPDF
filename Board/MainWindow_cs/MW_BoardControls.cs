@@ -27,13 +27,15 @@ namespace InkCanvasForPDF.Board
         {
             if (currentMode != 1) return;
             PersistSink?.Invoke(CurrentWhiteboardIndex, inkCanvas.Strokes);   // 当前槽位↔当前画布配对恒正确
+            PersistBoardImages(CurrentWhiteboardIndex);
         }
 
         /// <summary>关闭时取页签状态供写 view_state。</summary>
         public (int Current, int Total) GetBoardPageState() => (CurrentWhiteboardIndex, WhiteboardTotalCount);
 
-        /// <summary>文档打开时装入持久化的画板槽位与页签（每槽单条历史：进画板时 RestoreStrokes 自然回放；D7）。</summary>
+        /// <summary>文档打开时装入持久化的画板槽位、图片与页签（每槽单条历史：进画板时 RestoreStrokes 自然回放；D7）。</summary>
         public void LoadPersistedBoard(IReadOnlyDictionary<int, byte[]> slots,
+            IReadOnlyDictionary<int, byte[]> images,
             IReadOnlyDictionary<string, string> viewState)
         {
             // 页签：total 缺省 = 有墨迹的最大槽位，再缺省 1；current 缺省 1（均夹取）
@@ -67,9 +69,16 @@ namespace InkCanvasForPDF.Board
                     App.Log($"LoadPersistedBoard slot{slot}", ex);   // 单槽 BLOB 损坏：跳过该槽，页签照常恢复
                 }
             }
-            // 防上一个文档的画布残留（正常退出画板已清，此处兜底）
+            // 防上一个文档的画布残留（正常退出画板已清，此处兜底；图片另按槽位装载）
             if (inkCanvas.Strokes.Count > 0)
                 ClearStrokes(true);
+            RemoveImageChildren();
+            Array.Clear(_boardImageSlots);
+            foreach (var (slot, bytes) in images)
+            {
+                if (slot >= 1 && slot <= total)
+                    _boardImageSlots[slot] = bytes;
+            }
             CurrentWhiteboardIndex = current;
             WhiteboardTotalCount = total;
             UpdateIndexInfoDisplay();   // 刷新 "n / m" 与按钮态
@@ -91,6 +100,7 @@ namespace InkCanvasForPDF.Board
                 timeMachine.ClearStrokeHistory();
                 // 立即持久化本槽位（必须在调用方 ClearStrokes 之前：画布此刻仍是本槽位内容，等不了去抖；D4）
                 PersistSink?.Invoke(CurrentWhiteboardIndex, inkCanvas.Strokes);
+                PersistBoardImages(CurrentWhiteboardIndex);
             }
         }
 
@@ -133,9 +143,11 @@ namespace InkCanvasForPDF.Board
         {
             if (CurrentWhiteboardIndex <= 1) return;
             SaveStrokes();
+            DetachCurrentImages();
             ClearStrokes(true);
             CurrentWhiteboardIndex--;
             RestoreStrokes();
+            AttachSlotImages();
             UpdateIndexInfoDisplay();
         }
 
@@ -151,9 +163,11 @@ namespace InkCanvasForPDF.Board
                 return;
             }
             SaveStrokes();
+            DetachCurrentImages();
             ClearStrokes(true);
             CurrentWhiteboardIndex++;
             RestoreStrokes();
+            AttachSlotImages();
             UpdateIndexInfoDisplay();
         }
 
@@ -165,6 +179,7 @@ namespace InkCanvasForPDF.Board
                 SaveScreenshot(true);
             }
             SaveStrokes();
+            DetachCurrentImages();
             ClearStrokes(true);
             WhiteboardTotalCount++;
             CurrentWhiteboardIndex++;
@@ -175,31 +190,37 @@ namespace InkCanvasForPDF.Board
                 for (int i = WhiteboardTotalCount; i > CurrentWhiteboardIndex; i--)
                 {
                     TimeMachineHistories[i] = TimeMachineHistories[i - 1];
+                    _boardImageSlots[i] = _boardImageSlots[i - 1];
                 }
                 BoardSlotInserted?.Invoke(newCurrent);   // 库内 >= newCurrent 的行整体 +1（SaveStrokes 的写已入队，保序；D9）
             }
+            _boardImageSlots[CurrentWhiteboardIndex] = null;   // 新页无图片
             UpdateIndexInfoDisplay();
         }
 
         private void BtnWhiteBoardDelete_Click(object sender, RoutedEventArgs e)
         {
             int removed = CurrentWhiteboardIndex;   // 被删页签（ClearStrokes 之后内容即丢弃，无需存）
+            DetachCurrentImages();
             ClearStrokes(true);
             if (CurrentWhiteboardIndex != WhiteboardTotalCount)
             {
                 for (int i = CurrentWhiteboardIndex; i <= WhiteboardTotalCount; i++)
                 {
                     TimeMachineHistories[i] = TimeMachineHistories[i + 1];
+                    _boardImageSlots[i] = _boardImageSlots[i + 1];
                 }
             }
             else
             {
                 CurrentWhiteboardIndex--;
             }
+            _boardImageSlots[WhiteboardTotalCount] = null;   // 末槽随删页丢弃
             WhiteboardTotalCount--;
             // 库内删 removed 行并把 >= removed+1 的行 -1（与内存位移对齐；末尾删除无位移行，等价纯删；D9）
             BoardSlotDeleted?.Invoke(removed);
             RestoreStrokes();
+            AttachSlotImages();
             UpdateIndexInfoDisplay();
         }
 

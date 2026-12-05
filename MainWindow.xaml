@@ -35,10 +35,26 @@
             <Setter Property="Foreground" Value="{DynamicResource ToolbarForegroundBrush}"/>
         </Style>
 
-        <!-- 缩略图项按钮：无边框按钮（内容自绘缩略图，保留原内边距） -->
-        <Style x:Key="ThumbnailButtonStyle" TargetType="Button"
-               BasedOn="{StaticResource AppToolbarButtonStyle}">
-            <Setter Property="Padding" Value="4,2"/>
+        <!-- 缩略图项按钮：无边框、不绘制悬停背景（悬停灰色由图片外层 Border 自绘，保证四周留距一致） -->
+        <Style x:Key="ThumbnailButtonStyle" TargetType="Button">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <ContentPresenter
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            RecognizesAccessKey="True"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- 顶级菜单项（"文件"下拉）：保留 PART_Popup 以展开子菜单，悬停/展开同色、圆角 4 -->
@@ -340,34 +356,49 @@
                                             HorizontalAlignment="Center"
                                             Style="{StaticResource ThumbnailButtonStyle}">
                                         <StackPanel>
-                                            <!-- 缩略图位图由渲染层按该页旋转角原生旋转，尺寸即显示槽位（Width/Height），无需视图旋转。
-                                                 Grid 两层：底层白底+图片（Clip 圆角由 SizeChanged 设置），覆盖层蓝框描边在图片之上（子元素会压住 Border 描边，故拆层保证 z 序） -->
-                                            <Grid Width="{Binding Width}" Height="{Binding Height}">
-                                                <Border Padding="0" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6"
-                                                        SizeChanged="ThumbnailFrame_SizeChanged">
-                                                    <Image Source="{Binding Image}"
-                                                           Width="{Binding Width}"
-                                                           Height="{Binding Height}"
-                                                           Stretch="Fill"
-                                                           RenderOptions.BitmapScalingMode="HighQuality"/>
-                                                </Border>
-                                                <Border CornerRadius="6">
-                                                    <Border.Style>
-                                                        <Style TargetType="Border">
-                                                            <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
-                                                            <Setter Property="BorderThickness" Value="1"/>
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding IsCurrent}" Value="True">
-                                                                    <Setter Property="BorderBrush" Value="{DynamicResource {x:Static ui:ThemeKeys.AccentFillColorDefaultBrushKey}}"/>
-                                                                    <Setter Property="BorderThickness" Value="2"/>
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </Border.Style>
-                                                </Border>
-                                            </Grid>
-                                            <TextBlock Text="{Binding PageNumber}" FontSize="11" Foreground="{DynamicResource SecondaryForegroundBrush}"
-                                                       HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                            <!-- 悬停灰框：内边距 4 = 灰底在缩略图与页码四周均匀向外扩展 4px，页码在灰框内 -->
+                                            <Border Padding="3" CornerRadius="6">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="Transparent"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=Button}}" Value="True">
+                                                                <Setter Property="Background" Value="{DynamicResource ToolbarButtonOverlayBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel>
+                                                <!-- 缩略图位图由渲染层按该页旋转角原生旋转，尺寸即显示槽位（Width/Height），无需视图旋转。
+                                                     Grid 两层：底层白底+图片（Clip 圆角由 SizeChanged 设置），覆盖层蓝框描边在图片之上（子元素会压住 Border 描边，故拆层保证 z 序） -->
+                                                <Grid Width="{Binding Width}" Height="{Binding Height}">
+                                                    <Border Padding="0" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="6"
+                                                            SizeChanged="ThumbnailFrame_SizeChanged">
+                                                        <Image Source="{Binding Image}"
+                                                               Width="{Binding Width}"
+                                                               Height="{Binding Height}"
+                                                               Stretch="Fill"
+                                                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                                                    </Border>
+                                                    <Border CornerRadius="6">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="BorderBrush" Value="{DynamicResource CardBorderBrush}"/>
+                                                                <Setter Property="BorderThickness" Value="1"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsCurrent}" Value="True">
+                                                                        <Setter Property="BorderBrush" Value="{DynamicResource {x:Static ui:ThemeKeys.AccentFillColorDefaultBrushKey}}"/>
+                                                                        <Setter Property="BorderThickness" Value="2"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                    </Border>
+                                                </Grid>
+                                                <TextBlock Text="{Binding PageNumber}" FontSize="11" Foreground="{DynamicResource SecondaryForegroundBrush}"
+                                                           HorizontalAlignment="Center" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                            </Border>
                                         </StackPanel>
                                     </Button>
                                 </DataTemplate>
@@ -593,8 +624,9 @@
                           DataContext="{Binding}"
                           Visibility="Collapsed"/>
 
-        <!-- 墨迹浮动栏：宿主铺满整窗（跨 Row0+Row1），内部 Viewbox 位置由代码按缩放/边距设置计算 Margin 驱动 -->
-        <ink:InkToolBar x:Name="InkBar" Grid.Row="0" Grid.RowSpan="2"
+        <!-- 墨迹浮动栏：宿主铺满内容区（Row1，工具栏下方），内部 Viewbox 位置由代码按缩放/边距/预设位置计算 Margin 驱动；
+             顶部预设以内容区顶部（工具栏下沿）起算，不会压住顶部工具栏 -->
+        <ink:InkToolBar x:Name="InkBar" Grid.Row="1"
                         Panel.ZIndex="10"
                         Visibility="{Binding HasPdf, Converter={StaticResource BoolToVisibility}}"/>
 

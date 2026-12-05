@@ -725,141 +725,65 @@
                     </Grid.Resources>
                     <ikw:SimpleStackPanel x:Name="BlackboardLeftBarPanel" Orientation="Horizontal">
                         <Button
-                            x:Name="BtnWhiteBoardSwitchPrevious"
                             Width="60"
                             Height="55"
-                            Padding="0"
-                            BorderThickness="0"
-                            Click="BtnWhiteBoardSwitchPrevious_Click">
-                            <Border
-                                Width="60"
-                                Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1,1,0.25,1"
-                                CornerRadius="5,0,0,5">
-                                <Grid Margin="5">
-                                    <ui:FontIcon
-                                        Width="26"
-                                        Height="26"
-                                        VerticalAlignment="Top"
-                                        FontFamily="{StaticResource FluentIconFontFamily}"
-                                        FontSize="24"
-                                        Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="&#xe760;" />
-                                    <TextBlock
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Bottom"
-                                        FontSize="12"
-                                        Foreground="{DynamicResource BoardBarForeground}"
-                                        Text="上一页" />
-                                </Grid>
-                            </Border>
-                        </Button>
-                        <Border
-                            Width="58"
-                            Height="55"
-                            Background="{DynamicResource BoardBarBackground}"
-                            BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                            BorderThickness="0,1,0.25,1">
-                            <Grid Margin="0,5">
-                                <ikw:SimpleStackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <TextBlock
-                                        Name="TextBlockWhiteBoardIndexInfo"
-                                        Margin="0,4,0,2"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        FontSize="15"
-                                        Foreground="{DynamicResource BoardBarForeground}"
-                                        Text="1 / 1" />
-                                    <TextBlock
-                                        Margin="0,3,0,0"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Center"
-                                        FontSize="12"
-                                        Foreground="{DynamicResource BoardBarForeground}"
-                                        Text="页码" />
-                                </ikw:SimpleStackPanel>
-                            </Grid>
-                        </Border>
-                        <Button
-                            Width="60"
-                            Height="55"
-                            Padding="0"
-                            BorderThickness="0"
-                            Click="BtnWhiteBoardSwitchNext_Click"
-                            IsEnabledChanged="Element_IsEnabledChanged">
-                            <Border
-                                Width="60"
-                                Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,1,1"
-                                CornerRadius="0,5,5,0">
-                                <Grid Margin="5">
-                                    <ui:FontIcon
-                                        x:Name="BoardLeftPannelNextPage1"
-                                        Width="26"
-                                        Height="26"
-                                        VerticalAlignment="Top"
-                                        FontFamily="{StaticResource FluentIconFontFamily}"
-                                        FontSize="24"
-                                        Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="&#xecc8;"
-                                        IsEnabled="True"
-                                        IsEnabledChanged="Element_IsEnabledChanged" />
-                                    <ui:FontIcon
-                                        x:Name="BoardLeftPannelNextPage2"
-                                        Width="0"
-                                        Height="26"
-                                        VerticalAlignment="Top"
-                                        FontFamily="{StaticResource FluentIconFontFamily}"
-                                        FontSize="24"
-                                        Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="&#xe761;"
-                                        Opacity="{Binding ElementName=BoardLeftPannelNextPage1, Path=Opacity}" />
-                                    <TextBlock
-                                        x:Name="BoardLeftPannelNextPageTextBlock"
-                                        HorizontalAlignment="Center"
-                                        VerticalAlignment="Bottom"
-                                        FontSize="12"
-                                        Foreground="{DynamicResource BoardBarForeground}"
-                                        Opacity="{Binding ElementName=BoardLeftPannelNextPage1, Path=Opacity}"
-                                        Text="加页" />
-                                </Grid>
-                            </Border>
-                        </Button>
-                        <Button
-                            Width="55"
-                            Height="55"
-                            Margin="5,0,0,0"
                             Padding="0"
                             BorderThickness="0"
                             Click="ImageBlackboard_Click">
                             <Border
-                                Width="55"
+                                Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
                                 BorderBrush="{DynamicResource BoardBarBorderBrush}"
                                 BorderThickness="1"
                                 CornerRadius="5">
                                 <Grid Margin="5">
-                                    <!--  居中微调：同 BtnBoardAddPage，图标墨迹左偏 2px，4px 左外边距推回中心  -->
-                                    <ui:FontIcon
+                                    <ic:FluentIcon
                                         Width="26"
                                         Height="26"
-                                        Margin="4,0,0,0"
                                         VerticalAlignment="Top"
-                                        FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="&#xe944;" />
+                                        Icon="ArrowExit"
+                                        IconVariant="Regular" />
                                     <TextBlock
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Bottom"
                                         FontSize="12"
                                         Foreground="{DynamicResource BoardBarForeground}"
                                         Text="退出" />
+                                </Grid>
+                            </Border>
+                        </Button>
+                        <Button
+                            Width="60"
+                            Height="55"
+                            Margin="5,0,0,0"
+                            Padding="0"
+                            BorderThickness="0"
+                            Click="BtnInsertMedia_Click">
+                            <Border
+                                Width="60"
+                                Height="55"
+                                Background="{DynamicResource BoardBarBackground}"
+                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5">
+                                <Grid Margin="0,5">
+                                    <ic:FluentIcon
+                                        Width="26"
+                                        Height="26"
+                                        VerticalAlignment="Top"
+                                        FontSize="24"
+                                        Foreground="{DynamicResource BoardBarForeground}"
+                                        Icon="ImageAdd"
+                                        IconVariant="Regular" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Bottom"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource BoardBarForeground}"
+                                        Text="插入媒体" />
                                 </Grid>
                             </Border>
                         </Button>
@@ -2576,13 +2500,12 @@
                             </Border>
                         </Button>
                         <Button
+                            x:Name="BtnWhiteBoardSwitchPrevious"
                             Width="60"
                             Height="55"
                             Padding="0"
                             BorderThickness="0"
-                            Click="BtnWhiteBoardSwitchPrevious_Click"
-                            IsEnabled="{Binding ElementName=BtnWhiteBoardSwitchPrevious, Path=IsEnabled}"
-                            Opacity="{Binding ElementName=BtnWhiteBoardSwitchPrevious, Path=Opacity}">
+                            Click="BtnWhiteBoardSwitchPrevious_Click">
                             <Border
                                 Width="60"
                                 Height="55"
@@ -2617,12 +2540,13 @@
                             <Grid Margin="0,5">
                                 <ikw:SimpleStackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock
+                                        x:Name="TextBlockWhiteBoardIndexInfo"
                                         Margin="0,4,0,2"
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
                                         FontSize="15"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Text="{Binding ElementName=TextBlockWhiteBoardIndexInfo, Path=Text}" />
+                                        Text="1 / 1" />
                                     <TextBlock
                                         Margin="0,3,0,0"
                                         HorizontalAlignment="Center"
@@ -2648,30 +2572,32 @@
                                 CornerRadius="0,5,5,0">
                                 <Grid Margin="5">
                                     <ui:FontIcon
-                                        Width="{Binding ElementName=BoardLeftPannelNextPage1, Path=Width}"
+                                        x:Name="BoardLeftPannelNextPage1"
+                                        Width="26"
                                         Height="26"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
                                         Glyph="&#xecc8;"
-                                        Opacity="{Binding ElementName=BoardLeftPannelNextPage1, Path=Opacity}" />
+                                        IsEnabled="True"
+                                        IsEnabledChanged="Element_IsEnabledChanged" />
                                     <ui:FontIcon
-                                        Width="{Binding ElementName=BoardLeftPannelNextPage2, Path=Width}"
+                                        x:Name="BoardLeftPannelNextPage2"
+                                        Width="0"
                                         Height="26"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Glyph="&#xe761;"
-                                        Opacity="{Binding ElementName=BoardLeftPannelNextPage1, Path=Opacity}" />
+                                        Glyph="&#xe761;" />
                                     <TextBlock
+                                        x:Name="BoardLeftPannelNextPageTextBlock"
                                         HorizontalAlignment="Center"
                                         VerticalAlignment="Bottom"
                                         FontSize="12"
                                         Foreground="{DynamicResource BoardBarForeground}"
-                                        Opacity="{Binding ElementName=BoardLeftPannelNextPage1, Path=Opacity}"
-                                        Text="{Binding ElementName=BoardLeftPannelNextPageTextBlock, Path=Text}" />
+                                        Text="加页" />
                                 </Grid>
                             </Border>
                         </Button>

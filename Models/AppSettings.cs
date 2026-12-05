@@ -155,11 +155,15 @@ public class AppSettings
     [JsonPropertyName("viewboxFloatingBarScale")]
     public double FloatingBarScale { get; set; } = 1.0;
 
-    /// <summary>PDF 墨迹栏底部边距（px，默认 16 与原 XAML 硬编码一致）。</summary>
+    /// <summary>PDF 墨迹栏预设位置：0=左上角，1=中上侧，2=右上角，3=左下角，4=中下侧，5=右下角（默认 5=右下角，保持原右下摆位）。</summary>
+    [JsonPropertyName("viewboxFloatingBarPosition")]
+    public int FloatingBarPosition { get; set; } = 5;
+
+    /// <summary>PDF 墨迹栏上/下边距（px，默认 16 与原 XAML 硬编码一致）：底部预设取距底距离，顶部预设取距顶距离。</summary>
     [JsonPropertyName("viewboxFloatingBarBottomMargin")]
     public double FloatingBarBottomMargin { get; set; } = 16;
 
-    /// <summary>PDF 墨迹栏右侧边距（px，默认 16 与原 XAML 硬编码一致）。</summary>
+    /// <summary>PDF 墨迹栏左/右侧边距（px，默认 16 与原 XAML 硬编码一致）：左侧预设取距左距离，右侧预设取距右距离。</summary>
     [JsonPropertyName("viewboxFloatingBarRightMargin")]
     public double FloatingBarRightMargin { get; set; } = 16;
 

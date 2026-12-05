@@ -38,13 +38,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<int, Point> _pdfTouchPoints = new();   // 活动手指在 PagesScrollViewer 坐标系的位置（算实时质心）
     private bool _pdfTouchSetChanged;   // 本帧手指集合发生变化（加/抬指）→ 跳过一帧，防质心/平移量突变跳视图
     private bool _pdfPanAllowed;        // 本手势已由本类接管平移（供惯性判定；手指全抬后计数已清零，必须另存）
-    // 批注模式的缩放用触点距离自算：停墨切 None 后 WPF Manipulation 只剩 1 个 manipulator，Scale 恒 1
-    private double _pdfPinchDist;        // 上一帧两指距离（0 = 需重建基准）
-    private Point? _pdfLastCentroid;     // 上一帧两指质心（自算平移用；null = 重建基准）
-    private Point? _pdfStartCentroid;    // 手势起始质心（净位移判定 Pan 锁存用）
-    private double _pdfCumScale = 1.0;   // 本手势累计距离比（手势锁存：同旧版 3% 阈值）
-    private const double PinchFrameClamp = 2.0;   // 单帧倍率安全网（下限取倒数），只拦异常帧
-    // 触摸入口委托（Down 挂页面画布；Move/Up 另挂外层视口）
+    // 触摸入口委托（Down/Move/Up 全挂外层视口 PagesScrollViewer，与旧版一致：页面内和空白区都能收到）
     private EventHandler<TouchEventArgs>? _pdfTouchDownHandler;
     private EventHandler<TouchEventArgs>? _pdfTouchMoveHandler;
     private EventHandler<TouchEventArgs>? _pdfTouchUpHandler;
@@ -370,6 +364,7 @@ public partial class MainWindow : Window
                 ScrollToPage(page);                              // 最后按页码
         };
         Board.PersistSink = (slot, strokes) => _viewModel.InkStore?.SaveBoardSlot(slot, strokes);   // D2：同步序列化，引用直传
+        Board.PersistImagesSink = (slot, data) => _viewModel.InkStore?.SaveBoardImages(slot, data);   // 画板插入图片（按槽位，data 为空=删除）
         Board.BoardSlotInserted = newCurrent => _viewModel.InkStore?.ShiftBoardSlots(newCurrent, +1);   // 中间加页库侧让位
         Board.BoardSlotDeleted = removed => _viewModel.InkStore?.DeleteBoardSlot(removed, removed + 1); // 删页库侧行删除+位移
         Board.InkChanged = () =>
@@ -392,18 +387,16 @@ public partial class MainWindow : Window
         PagesScrollViewer.AddHandler(ManipulationCompletedEvent,
             new EventHandler<ManipulationCompletedEventArgs>(PagesControl_ManipulationCompleted), true);
         // 触摸计数（Preview 隧道必经外层视口，InkCanvas 捕获触摸时也能收到；handledEventsToo 防被吞）：
-        // 非鼠标状态第二指落下 → 停墨进入双指手势，抬完所有指恢复（改动B）。
-        // Move 同挂一条：记录各指实时位置，缩放锚点取当前多指质心（而非手势起点 ManipulationOrigin）。
-        // 入口实际挂载在页面画布上（见 InkCanvas_Loaded）：挂在 ScrollViewer 上实测收不到事件。
+        // 非鼠标状态第二指落下 → 停墨进入双指手势，抬完所有指恢复。
+        // 三个入口全挂祖先 ScrollViewer（与旧版一致）：页面内、页面外空白区都能收到。
         _pdfTouchDownHandler = new EventHandler<TouchEventArgs>(PdfView_PreviewTouchDown);
         _pdfTouchMoveHandler = new EventHandler<TouchEventArgs>(PdfView_PreviewTouchMove);
         _pdfTouchUpHandler = new EventHandler<TouchEventArgs>(PdfView_PreviewTouchUp);
         // 手写笔入口（同样挂页面画布）：Up 补提交擦除批次（TouchUp 不覆盖笔），Down 关闭上一手势的晚到提交窗口
         _pageStylusUpHandler = new StylusEventHandler(PageCanvas_StylusUp);
         _pageStylusDownHandler = new StylusDownEventHandler(PageCanvas_StylusDown);
-        // Move/Up 挂祖先 ScrollViewer：切 None 释放触摸捕获后触摸归属会变，
-        // 只有祖先的隧道事件在任何归属下都能收到（页画布在捕获转移后收不到 Move → 距离不更新 → 缩放失效）。
-        // Down 挂页面画布（见 InkCanvas_Loaded）：停墨入口需要元素级可靠触发。
+        // 三个入口统一挂祖先 ScrollViewer：停墨释放触摸捕获后归属会变，只有祖先的隧道事件在任何归属下都能收到。
+        PagesScrollViewer.AddHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler, true);
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchMoveEvent, _pdfTouchMoveHandler, true);
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchUpEvent, _pdfTouchUpHandler, true);
         // 暂停触摸透明光标接管（TouchCursorHider）：先恢复默认光标，待问题修复后取消注释。
@@ -478,10 +471,10 @@ public partial class MainWindow : Window
                 else
                 {
                     ClearPdfSelection();
-                    // 与画板一致：页面画布不参与 Manipulation，双指统一由 ScrollViewer 处理。
-                    // 画布一旦 IsManipulationEnabled=true 会抢走 Manipulation 归属，ScrollViewer 只剩单 manipulator → Scale 恒 1（只能平移）。
+                    // 与旧版一致：页面画布参与 Manipulation——双指落在画布上时在画布建立 ManipulationDevice，
+                    // 停墨切 None 释放捕获后两指仍属同一手势 → Scale 可用、3% 锁存生效；ScrollViewer 同时开启，空白区也能手势。
                     foreach (var pageCanvas in _pageInkCanvases)
-                        pageCanvas.IsManipulationEnabled = false;
+                        pageCanvas.IsManipulationEnabled = true;
                     PagesScrollViewer.IsManipulationEnabled = true;
                     SyncPageEditingModes();   // 退出选择确定性离开 Select（不依赖绑定时序）
                 }
@@ -696,7 +689,7 @@ public partial class MainWindow : Window
         var s = _viewModel.Settings;
         InkBar.ViewboxFloatingBarScaleTransform.ScaleX = s.FloatingBarScale;
         InkBar.ViewboxFloatingBarScaleTransform.ScaleY = s.FloatingBarScale;
-        InkBar.ApplyPlacement(s.FloatingBarRightMargin, s.FloatingBarBottomMargin);
+        InkBar.ApplyPlacement(s.FloatingBarPosition, s.FloatingBarRightMargin, s.FloatingBarBottomMargin);
         InkBar.ApplyBarBackground(s.IsColorfulViewboxFloatingBar, s.FloatingBarOpacity);
         Board.ApplyBoardBarLayout(s.BlackboardBarScale, s.BlackboardBarBottomMargin, s.BlackboardBarOpacity);
     }
@@ -1072,10 +1065,6 @@ public partial class MainWindow : Window
         if (IsAnySelectionCoverVisible)
             return;
 
-        // 批注模式：平移/缩放全部走 Touch 自算（WPF Manipulation 只有第二指，Translation 只是第二指位移，手感偏慢）
-        if (_viewModel.InkTool.IsInkMode && !_viewModel.InkTool.IsMultiFingerInk)
-            return;
-
         // 惯性阶段（手指已全抬，InertiaStarting 未被掐才会有）：只按甩动位移滚动，不进门/不取质心/不缩放
         if (e.IsInertial)
         {
@@ -1217,101 +1206,7 @@ public partial class MainWindow : Window
         return new System.Windows.Point(sx / _pdfTouchPoints.Count, sy / _pdfTouchPoints.Count);
     }
 
-    /// <summary>当前两指距离（PagesScrollViewer 视口坐标，DIP）；不足两指返回 0。</summary>
-    private double CurrentPinchDistance()
-    {
-        if (_pdfTouchPoints.Count < 2)
-            return 0;
-        Point a = default, b = default;
-        int i = 0;
-        foreach (var p in _pdfTouchPoints.Values)
-        {
-            if (i++ == 0) a = p;
-            else { b = p; break; }
-        }
-        return (a - b).Length;
-    }
-
-    /// <summary>批注模式双指手势（Touch 驱动）：平移按两指质心位移、缩放按两指距离比，均以质心为锚。
-    /// 停墨切 None 后 WPF Manipulation 只剩第二指一个 manipulator（Translation/Scale 都不可用），
-    /// 因此平移与缩放全部在这里自算；浏览模式仍走 WPF Manipulation。
-    /// 手势类型沿用旧版语义锁存（累计缩放 ≥3% 才缩放，否则只平移），避免两指轻微抖动就误缩放。</summary>
-    private void ApplyTwoFingerGesture()
-    {
-        if (!_viewModel.InkTool.IsInkMode || _viewModel.InkTool.IsMultiFingerInk
-            || IsAnySelectionCoverVisible || _pdfTouchPoints.Count < 2)
-        {
-            _pdfPinchDist = 0;
-            _pdfLastCentroid = null;
-            return;
-        }
-        var sv = _pdfScrollViewer;
-        if (sv == null)
-            return;
-        System.Windows.Point? centroid = CurrentTouchCentroid();
-        if (centroid == null)
-        {
-            _pdfPinchDist = 0;
-            _pdfLastCentroid = null;
-            return;
-        }
-        _pdfStartCentroid ??= centroid;
-
-        // 平移：两指质心位移（WPF 只有第二指，位移会偏慢一半，与鼠标拖动不一致）
-        if (_pdfLastCentroid.HasValue)
-        {
-            System.Windows.Vector d = centroid.Value - _pdfLastCentroid.Value;
-            if (Math.Abs(d.X) > 0.01 || Math.Abs(d.Y) > 0.01)
-            {
-                sv.ScrollToHorizontalOffset(sv.HorizontalOffset - d.X);
-                sv.ScrollToVerticalOffset(sv.VerticalOffset - d.Y);
-            }
-        }
-        _pdfLastCentroid = centroid;
-
-        // 缩放：两指距离比，以质心为锚
-        double dist = CurrentPinchDistance();
-        if (dist < 1)
-        {
-            _pdfPinchDist = 0;
-            return;
-        }
-        if (_pdfPinchDist < 1)
-        {
-            _pdfPinchDist = dist;   // 建立基准，本帧不缩放
-            return;
-        }
-
-        double scale = Math.Clamp(dist / _pdfPinchDist, 1.0 / PinchFrameClamp, PinchFrameClamp);
-        _pdfPinchDist = dist;
-        _pdfCumScale *= scale;
-
-        // 手势锁存（同旧版）：累计缩放 ≥3% 判为缩放；否则净质心位移 ≥20 DIP 判为平移；未决只平移
-        if (_touchGesture == TouchGestureKind.Undecided)
-        {
-            if (Math.Abs(_pdfCumScale - 1.0) >= 0.03)
-                _touchGesture = TouchGestureKind.Zoom;
-            else if (_pdfStartCentroid.HasValue
-                     && (centroid.Value - _pdfStartCentroid.Value).Length >= 20)
-                _touchGesture = TouchGestureKind.Pan;
-        }
-        if (_touchGesture != TouchGestureKind.Zoom)
-            return;   // 非缩放手势：上面的平移已应用
-        if (Math.Abs(scale - 1.0) <= 0.002)
-            return;   // 无变化：只保留平移
-
-        double oldZoom = _viewModel.ZoomLevel;
-        if (!_viewModel.ZoomBy(scale))
-            return;   // 已到缩放边界
-        double ratio = _viewModel.ZoomLevel / oldZoom;
-        _isTouchZooming = true;
-
-        sv.UpdateLayout();
-        sv.ScrollToHorizontalOffset((sv.HorizontalOffset + centroid.Value.X) * ratio - centroid.Value.X);
-        sv.ScrollToVerticalOffset((sv.VerticalOffset + centroid.Value.Y) * ratio - centroid.Value.Y);
-    }
-
-    /// <summary>第二指落下：非鼠标状态（笔/橡皮/形状/无选区的选择）停墨，让双指走本类接管的平移 + 捏合缩放。
+    /// <summary>第二指落下：非鼠标状态（笔/橡皮/形状/无选区的选择）停墨，让双指走 WPF Manipulation 的平移 + 捏合缩放。
     /// 选区遮罩可见时不抑制——双指继续变换选区（ICA 语义）。</summary>
     private void PdfView_PreviewTouchDown(object? sender, TouchEventArgs e)
     {
@@ -1328,19 +1223,11 @@ public partial class MainWindow : Window
                 CloseGestureCommitWindow();   // 新的主输入开始：上一手势的晚到提交窗口关闭（抑制中的恢复还要用基线，不在此清）
             _gestureEraseBaseSerial = _eraseBatchSerial;   // 记录手势开始前是否已有遗留擦除批次
             _pdfFirstTouchDownMs = Environment.TickCount64;   // 第一指落笔时刻 = 在绘笔画最早点时刻（保留判定用）
-            _pdfPinchDist = 0;
-            _pdfLastCentroid = null;
-            _pdfStartCentroid = null;
-            _pdfCumScale = 1.0;
             _touchGesture = TouchGestureKind.Undecided;
             _pdfTouchPoints.Clear();   // 清上一轮残留，只保留本次真实触点
         }
         else
         {
-            _pdfPinchDist = 0;        // 第二指落下：下一帧 Move 重建两指距离基准
-            _pdfLastCentroid = null;  // 质心基准同步重建，防换指瞬间平移突跳
-            _pdfStartCentroid = null;
-            _pdfCumScale = 1.0;
             _touchGesture = TouchGestureKind.Undecided;   // 新手势：重新判定 pan/zoom（同旧版）
         }
         _pdfTouchPoints[e.TouchDevice.Id] = e.TouchDevice.GetTouchPoint(PagesScrollViewer).Position;   // 位置跟踪：缩放锚点取实时质心
@@ -1469,7 +1356,6 @@ public partial class MainWindow : Window
         _pdfTouchPoints[e.TouchDevice.Id] = e.TouchDevice.GetTouchPoint(PagesScrollViewer).Position;
         if (_pdfTouchPoints.Count >= 2)
             PurgeInactiveTouches();   // 两指以上先剔失活设备：防陈旧点参与距离计算导致单指缩放
-        ApplyTwoFingerGesture();   // 批注模式：平移按质心位移、缩放按两指距离比（WPF 只剩第二指）
     }
 
     /// <summary>抬指：触摸数归零才恢复墨迹（中途抬一指不恢复，防残留手指误画）。</summary>
@@ -1486,10 +1372,6 @@ public partial class MainWindow : Window
         if (_pdfActiveTouchIds.Count != 0)
             return;
         _pdfFirstTouchDownMs = 0;   // 全部抬指：下一笔重新计时
-        _pdfPinchDist = 0;
-        _pdfLastCentroid = null;
-        _pdfStartCentroid = null;
-        _pdfCumScale = 1.0;
         _touchGesture = TouchGestureKind.Undecided;
         // 抬笔丢失兜底：所有手指已抬起，仍有未收笔会话则按最后一点补收笔（防僵尸湿墨/整笔丢失）。
         // 与手势抑制无关，始终执行；延迟到 Background，等原生笔画与抬笔处理先完成。
@@ -1793,13 +1675,6 @@ public partial class MainWindow : Window
         // 手掌擦除：Loaded 可能多次触发，先摘后挂防重复订阅（橡皮菜单「手掌擦除」开关的落笔入口）
         inkCanvas.TouchDown -= PageCanvas_PalmTouchDown;
         inkCanvas.TouchDown += PageCanvas_PalmTouchDown;
-        // 双指手势触摸入口：Down 挂页面画布（元素级可靠触发）；
-        // Move/Up 挂在祖先 ScrollViewer（见构造函数）——切 None 后触摸归属会变，只有祖先能一直收到。
-        if (_pdfTouchDownHandler != null)
-        {
-            inkCanvas.RemoveHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler);
-            inkCanvas.AddHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler, true);
-        }
         // 手写笔入口：InkCanvas 会处理笔事件，必须 handledEventsToo；Up 补提交擦除批次（TouchUp 不覆盖笔），
         // Down 关闭上一手势的晚到提交窗口（新手输入开始，窗口内不再有合法笔画）
         if (_pageStylusUpHandler != null)
@@ -1815,12 +1690,9 @@ public partial class MainWindow : Window
         // 触摸捕获丢失兜底：Up 可能收不到，残留 id 会让后续 100ms 判定恒 false
         inkCanvas.LostTouchCapture -= PageCanvas_LostTouchCapture;
         inkCanvas.LostTouchCapture += PageCanvas_LostTouchCapture;
-        // 选择工具激活时新页同步关闭 Manipulation（ICA BtnSelect_Click 语义，与工具切换守卫一致）；
-        // 形状模式下新挂载页由画布接管 Manipulation（触摸源保持在画布上，形状预览才能收到 TouchMove）
-        if (_viewModel.InkTool.ActiveTool == InkToolMode.Select)
-            inkCanvas.IsManipulationEnabled = false;
-        else if (_viewModel.InkTool.ShapeDrawMode != 0)
-            inkCanvas.IsManipulationEnabled = true;
+        // 与旧版一致：非选择工具时页面画布参与 Manipulation（双指在画布上也能建立 ManipulationDevice，3% 锁存生效）；
+        // 仅选择工具关闭（ICA BtnSelect_Click 语义：单指触摸要留给套索）
+        inkCanvas.IsManipulationEnabled = _viewModel.InkTool.ActiveTool != InkToolMode.Select;
         // 无条件设置黑板擦 EraserShape：避免首次悬停落到 InkCanvas 默认的方形 StylusShape（尺寸/比例都与设置不符）。
         // 只应用本画布：每页加载都遍历全部画布会在上万页时退化为 O(N²)
         ApplyEraserShapeTo(inkCanvas, _viewModel.InkTool.IsStrokeEraser);
@@ -1982,9 +1854,6 @@ public partial class MainWindow : Window
         // 停顿强制识别追踪器随页面释放（新文档重建容器时防定时器与事件订阅泄漏）
         if (_pauseTrackers.Remove(pageCanvas, out var tracker))
             tracker.Dispose();
-        // 双指手势触摸入口随页面摘除（Down 挂在本画布；Move/Up 在 ScrollViewer 上常驻）
-        if (_pdfTouchDownHandler != null)
-            pageCanvas.RemoveHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler);
         // 手写笔入口随页面摘除
         if (_pageStylusUpHandler != null)
             pageCanvas.RemoveHandler(UIElement.StylusUpEvent, _pageStylusUpHandler);
@@ -2261,10 +2130,6 @@ public partial class MainWindow : Window
         _pdfActiveTouchIds.Clear();
         _pdfTouchPoints.Clear();
         _pdfFirstTouchDownMs = 0;
-        _pdfPinchDist = 0;
-        _pdfLastCentroid = null;
-        _pdfStartCentroid = null;
-        _pdfCumScale = 1.0;
         _touchGesture = TouchGestureKind.Undecided;
         _pdfTouchSetChanged = false;
         _pendingInkRestore = false;
@@ -3030,7 +2895,7 @@ public partial class MainWindow : Window
 
             RestartThumbInkRefreshTimer();   // 恢复完成后统一触发缩略图墨迹刷新（含未触发 StrokesChanged 的页）
 
-            Board.LoadPersistedBoard(data.BoardSlots, data.ViewState);
+            Board.LoadPersistedBoard(data.BoardSlots, data.BoardImages, data.ViewState);
             Board.ApplyDocumentMenuState(data.ViewState);   // 画板菜单记忆回读（调色盘/手势/图形置顶）
         }
         catch (Exception ex)

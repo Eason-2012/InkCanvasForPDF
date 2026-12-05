@@ -139,19 +139,21 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
 
     // ══════════ 定位（宿主铺满整窗，栏位置由代码算 Margin 驱动）══════════
 
-    private double _placementRightMargin = 16;
-    private double _placementBottomMargin = 16;
+    private int _placementPosition = 5;          // 0 左上、1 中上、2 右上、3 左下、4 中下、5 右下
+    private double _placementSideMargin = 16;    // 左/右预设下距窗口对应侧
+    private double _placementVerticalMargin = 16; // 上/下预设下距窗口对应侧
 
-    /// <summary>记录目标边距并立即重算栏位置（右/下边距 = 栏距窗口右/底缘的距离）。</summary>
-    public void ApplyPlacement(double rightMargin, double bottomMargin)
+    /// <summary>记录目标预设位置与边距并立即重算栏位置（位置 0~5，边距按预设作用于左/右或上/下）。</summary>
+    public void ApplyPlacement(int position, double sideMargin, double verticalMargin)
     {
-        _placementRightMargin = rightMargin;
-        _placementBottomMargin = bottomMargin;
+        _placementPosition = Math.Clamp(position, 0, 5);
+        _placementSideMargin = Math.Max(0, sideMargin);
+        _placementVerticalMargin = Math.Max(0, verticalMargin);
         ReapplyPlacement();
     }
 
-    /// <summary>把栏摆到宿主右下：实测主 Border 视觉右/下角锚定边距；右/下恒为大负值留呼吸空间，
-    /// 使墨迹选项面板的负 Margin 伸出栏外的部分始终落在宿主范围内（可渲染、可命中）。</summary>
+    /// <summary>按预设位置把栏摆到宿主对应角落/中央：实测主 Border 视觉左上/右下角锚定边距；
+    /// 右/下恒为大负值留呼吸空间，使墨迹选项面板的负 Margin 伸出栏外的部分始终落在宿主范围内（可渲染、可命中）。</summary>
     private void ReapplyPlacement()
     {
         double w = ViewboxFloatingBar.ActualWidth;
@@ -159,25 +161,39 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
         if (w < 1 || h < 1 || ActualWidth < 1 || ActualHeight < 1)
             return;   // 尚未布局：SizeChanged/Loaded 钩子会在布局完成后再次触发
 
-        // 实测主 Border 视觉右/下角（含 Viewbox 内部缩放与缩放设置的 LayoutTransform），
+        // 实测主 Border 视觉左上/右下角（含 Viewbox 内部缩放与缩放设置的 LayoutTransform），
         // 减去当前 Margin 平移得到与 Margin 无关的锚定常量 K：
         // 旧算法 w 不含 LayoutTransform 缩放且 Left 对齐以左上为锚放大，缩放 >100% 时栏飞出窗口；
-        // 同时天然补偿内部 Margin 造成的右/底视觉偏差。
-        double kx = w, ky = h;   // 兜底：TransformToVisual 不可用时退回旧算法
+        // 同时天然补偿内部 Margin 造成的视觉偏差。
+        double kxLeft = 0, kyTop = 0, kxRight = w, kyBottom = h, visualW = w;   // 兜底：TransformToVisual 不可用时退回旧算法
         if (BorderFloatingBarMainControls.Parent is not null)
         {
             var toSelf = BorderFloatingBarMainControls.TransformToVisual(this);
-            if (toSelf.TryTransform(
+            if (toSelf.TryTransform(new Point(0, 0), out var tl) &&
+                toSelf.TryTransform(
                     new Point(BorderFloatingBarMainControls.ActualWidth,
                               BorderFloatingBarMainControls.ActualHeight), out var br))
             {
-                kx = br.X - ViewboxFloatingBar.Margin.Left;
-                ky = br.Y - ViewboxFloatingBar.Margin.Top;
+                kxLeft = tl.X - ViewboxFloatingBar.Margin.Left;
+                kyTop = tl.Y - ViewboxFloatingBar.Margin.Top;
+                kxRight = br.X - ViewboxFloatingBar.Margin.Left;
+                kyBottom = br.Y - ViewboxFloatingBar.Margin.Top;
+                visualW = br.X - tl.X;
             }
         }
 
-        double left = Math.Max(0, ActualWidth  - _placementRightMargin  - kx);
-        double top  = Math.Max(0, ActualHeight - _placementBottomMargin - ky);
+        double left;
+        if (_placementPosition is 0 or 3)          // 左侧预设
+            left = Math.Max(0, _placementSideMargin - kxLeft);
+        else if (_placementPosition is 1 or 4)     // 水平居中
+            left = Math.Max(0, (ActualWidth - visualW) / 2 - kxLeft);
+        else                                       // 右侧预设
+            left = Math.Max(0, ActualWidth - _placementSideMargin - kxRight);
+
+        double top = _placementPosition is 0 or 1 or 2
+            ? Math.Max(0, _placementVerticalMargin - kyTop)                    // 顶部预设
+            : Math.Max(0, ActualHeight - _placementVerticalMargin - kyBottom); // 底部预设
+
         ViewboxFloatingBar.Margin = new Thickness(left, top, -2000, -200);
     }
 

@@ -20,7 +20,8 @@ namespace InkCanvasForPDF.ViewModels;
 /// <summary>文档打开时从墨迹库读出的待恢复数据（字节在后台块读，Stroke 反序列化由订阅方在 UI 线程做）。
 /// Store 为 null 表示无库（新文档）：PageInks/BoardSlots/ViewState 为空，订阅方据此把画板重置为 1/1 空态。</summary>
 public sealed record InkRestoreData(InkStoreService? Store, Dictionary<int, byte[]> PageInks,
-    Dictionary<int, byte[]> BoardSlots, Dictionary<string, string> ViewState);
+    Dictionary<int, byte[]> BoardSlots, Dictionary<int, byte[]> BoardImages,
+    Dictionary<string, string> ViewState);
 
 /// <summary>主视图模型：打开 PDF，按视口宽度渲染可见页（懒加载）。</summary>
 public sealed class MainViewModel : ViewModelBase, IDisposable
@@ -575,8 +576,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
                     ConsoleLog.Write("PDF打开", "墨迹恢复: 自动保存关闭，跳过哈希验证");
                 var pageInks = store?.LoadPages() ?? new Dictionary<int, byte[]>();
                 var boardSlots = store?.LoadBoardSlots() ?? new Dictionary<int, byte[]>();
+                var boardImages = store?.LoadBoardImages() ?? new Dictionary<int, byte[]>();
                 var viewState = store?.LoadViewState() ?? new Dictionary<string, string>();
-                return (store, pageInks, boardSlots, viewState, ms: sw.ElapsedMilliseconds);
+                return (store, pageInks, boardSlots, boardImages, viewState, ms: sw.ElapsedMilliseconds);
             });
             await Task.WhenAll(sizeTask, inkTask);
             var sizePart = sizeTask.Result;
@@ -599,6 +601,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
             var sizes = (pageSizes: sizePart.pageSizes, thumbSizes: sizePart.thumbSizes, pageRotations,
                 store: inkPart.store, pageInks: inkPart.pageInks, boardSlots: inkPart.boardSlots,
+                boardImages: inkPart.boardImages,
                 viewState: inkPart.viewState, openMs, sizeMs: sizePart.ms, inkMs: inkPart.ms);
 
             // 回 UI 线程：建集合 + 后续懒加载（InkStore 只在 UI 线程赋值/读取）
@@ -624,7 +627,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             // 恢复墨迹（订阅方分帧执行：PDF 页墨迹 + 画板槽位/页签；无库时以空数据触发，把画板重置为 1/1 防上一文档残留）
             if (DocumentOpened != null)
                 await DocumentOpened(new InkRestoreData(sizes.store, sizes.pageInks,
-                    sizes.boardSlots, sizes.viewState));
+                    sizes.boardSlots, sizes.boardImages, sizes.viewState));
 
             _ = Dispatcher.CurrentDispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
             {

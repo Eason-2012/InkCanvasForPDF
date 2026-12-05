@@ -70,7 +70,9 @@ namespace InkCanvasForPDF.Board
             }
 
             ClearStrokes(false);
-            inkCanvas.Children.Clear();
+            inkCanvas.Children.Clear();   // 清空语义包含插入的图片
+            _boardImageSlots[CurrentWhiteboardIndex] = null;
+            MarkBoardImagesDirty();
 
             CancelSingleFingerDragMode();
         }

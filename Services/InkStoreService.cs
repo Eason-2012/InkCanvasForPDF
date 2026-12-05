@@ -119,6 +119,9 @@ public sealed class InkStoreService : IDisposable
     /// <summary>读出全部画板槽位墨迹（key=槽位 1..99）。</summary>
     public Dictionary<int, byte[]> LoadBoardSlots() => LoadBlobTable("board_strokes", "slot");
 
+    /// <summary>读出全部画板槽位图片（key=槽位 1..99）。</summary>
+    public Dictionary<int, byte[]> LoadBoardImages() => LoadBlobTable("board_images", "slot");
+
     /// <summary>读出显示位置键值（pdf_zoom/pdf_offset/pdf_page/board_current/board_total）。</summary>
     public Dictionary<string, string> LoadViewState()
     {
@@ -186,6 +189,30 @@ public sealed class InkStoreService : IDisposable
         });
     }
 
+    /// <summary>写一个画板槽位图片（1..99；null/空 = 删除该槽位图片行）。</summary>
+    public void SaveBoardImages(int slot, byte[]? data)
+    {
+        if (data == null || data.Length == 0)
+        {
+            Enqueue(conn =>
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "DELETE FROM board_images WHERE slot = $k";
+                cmd.Parameters.AddWithValue("$k", slot);
+                cmd.ExecuteNonQuery();
+            });
+            return;
+        }
+        Enqueue(conn =>
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT OR REPLACE INTO board_images(slot, data) VALUES($k, $d)";
+            cmd.Parameters.AddWithValue("$k", slot);
+            cmd.Parameters.AddWithValue("$d", data);
+            cmd.ExecuteNonQuery();
+        });
+    }
+
     /// <summary>写显示位置键值（整表替换；须在 Flush 之前调用，Flush 拒收新写入）。</summary>
     public void SaveViewState(IReadOnlyDictionary<string, string> values)
     {
@@ -217,7 +244,7 @@ public sealed class InkStoreService : IDisposable
     public void TrimBoardSlots(int total) => Enqueue(conn =>
     {
         using var cmd = conn.CreateCommand();
-        cmd.CommandText = "DELETE FROM board_strokes WHERE slot > $t";
+        cmd.CommandText = "DELETE FROM board_strokes WHERE slot > $t; DELETE FROM board_images WHERE slot > $t;";
         cmd.Parameters.AddWithValue("$t", total);
         cmd.ExecuteNonQuery();
     });
@@ -227,34 +254,37 @@ public sealed class InkStoreService : IDisposable
     {
         if (delta == 0) return;
         using var tx = conn.BeginTransaction();
-        if (delta > 0)
+        foreach (var table in new[] { "board_strokes", "board_images" })
         {
-            using (var up = conn.CreateCommand())
+            if (delta > 0)
             {
-                up.Transaction = tx;
-                up.CommandText = "UPDATE board_strokes SET slot = slot + $o WHERE slot >= $f";
-                up.Parameters.AddWithValue("$o", 1000);
-                up.Parameters.AddWithValue("$f", from);
-                up.ExecuteNonQuery();
+                using (var up = conn.CreateCommand())
+                {
+                    up.Transaction = tx;
+                    up.CommandText = $"UPDATE {table} SET slot = slot + $o WHERE slot >= $f";
+                    up.Parameters.AddWithValue("$o", 1000);
+                    up.Parameters.AddWithValue("$f", from);
+                    up.ExecuteNonQuery();
+                }
+                using (var down = conn.CreateCommand())
+                {
+                    down.Transaction = tx;
+                    down.CommandText = $"UPDATE {table} SET slot = slot + $d WHERE slot >= $h";
+                    down.Parameters.AddWithValue("$d", delta - 1000);
+                    down.Parameters.AddWithValue("$h", from + 1000);
+                    down.ExecuteNonQuery();
+                }
             }
-            using (var down = conn.CreateCommand())
+            else
             {
+                // 递减方向：主键升序扫描更新不会撞现存行，单语句即可
+                using var down = conn.CreateCommand();
                 down.Transaction = tx;
-                down.CommandText = "UPDATE board_strokes SET slot = slot + $d WHERE slot >= $h";
-                down.Parameters.AddWithValue("$d", delta - 1000);
-                down.Parameters.AddWithValue("$h", from + 1000);
+                down.CommandText = $"UPDATE {table} SET slot = slot + $d WHERE slot >= $f";
+                down.Parameters.AddWithValue("$d", delta);
+                down.Parameters.AddWithValue("$f", from);
                 down.ExecuteNonQuery();
             }
-        }
-        else
-        {
-            // 递减方向：主键升序扫描更新不会撞现存行，单语句即可
-            using var down = conn.CreateCommand();
-            down.Transaction = tx;
-            down.CommandText = "UPDATE board_strokes SET slot = slot + $d WHERE slot >= $f";
-            down.Parameters.AddWithValue("$d", delta);
-            down.Parameters.AddWithValue("$f", from);
-            down.ExecuteNonQuery();
         }
         tx.Commit();
     });
@@ -263,19 +293,22 @@ public sealed class InkStoreService : IDisposable
     public void DeleteBoardSlot(int removed, int shiftFrom) => Enqueue(conn =>
     {
         using var tx = conn.BeginTransaction();
-        using (var del = conn.CreateCommand())
+        foreach (var table in new[] { "board_strokes", "board_images" })
         {
-            del.Transaction = tx;
-            del.CommandText = "DELETE FROM board_strokes WHERE slot = $r";
-            del.Parameters.AddWithValue("$r", removed);
-            del.ExecuteNonQuery();
-        }
-        using (var down = conn.CreateCommand())
-        {
-            down.Transaction = tx;
-            down.CommandText = "UPDATE board_strokes SET slot = slot - 1 WHERE slot >= $f";
-            down.Parameters.AddWithValue("$f", shiftFrom);
-            down.ExecuteNonQuery();
+            using (var del = conn.CreateCommand())
+            {
+                del.Transaction = tx;
+                del.CommandText = $"DELETE FROM {table} WHERE slot = $r";
+                del.Parameters.AddWithValue("$r", removed);
+                del.ExecuteNonQuery();
+            }
+            using (var down = conn.CreateCommand())
+            {
+                down.Transaction = tx;
+                down.CommandText = $"UPDATE {table} SET slot = slot - 1 WHERE slot >= $f";
+                down.Parameters.AddWithValue("$f", shiftFrom);
+                down.ExecuteNonQuery();
+            }
         }
         tx.Commit();
     });
@@ -439,6 +472,7 @@ public sealed class InkStoreService : IDisposable
                     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
                     CREATE TABLE IF NOT EXISTS pdf_strokes (page INTEGER PRIMARY KEY, data BLOB);
                     CREATE TABLE IF NOT EXISTS board_strokes (slot INTEGER PRIMARY KEY, data BLOB);
+                    CREATE TABLE IF NOT EXISTS board_images (slot INTEGER PRIMARY KEY, data BLOB);
                     CREATE TABLE IF NOT EXISTS view_state (k TEXT PRIMARY KEY, v TEXT);
                     """;
                 cmd.ExecuteNonQuery();

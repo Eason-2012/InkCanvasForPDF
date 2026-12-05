@@ -5,6 +5,7 @@ using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Ink;
@@ -55,10 +56,17 @@ namespace InkCanvasForPDF.Board
             else
             {
                 var strokes = inkCanvas.GetSelectedStrokes();
+                var images = InkCanvasImageHelper.GetSelectedImages(inkCanvas)
+                    .Select(CloneImageForTransfer)
+                    .ToList();
                 inkCanvas.Select(new StrokeCollection());
                 strokes = strokes.Clone();
                 BtnWhiteBoardAdd_Click(null, null);
                 inkCanvas.Strokes.Add(strokes);
+                foreach (var image in images)
+                    inkCanvas.Children.Add(image);
+                if (images.Count > 0)
+                    MarkBoardImagesDirty();   // 新页图片写入槽位并去抖持久化
             }
         }
 
@@ -205,6 +213,9 @@ namespace InkCanvasForPDF.Board
                     item.Value.Clear();
                 }
             }
+
+            if (selectedImages.Count > 0)
+                MarkBoardImagesDirty();   // 图片旋转/翻转/缩放后标记存档
         }
 
         private void ApplyImageMatrixTransform(Image image, Matrix matrix, Point center, double transX = 0, double transY = 0)
@@ -297,6 +308,7 @@ namespace InkCanvasForPDF.Board
                 inkCanvas.Strokes.Add(StrokesSelectionClone);
                 inkCanvas.Select(strokes, imageList);
                 isProgramChangeStrokeSelection = false;
+                if (imageList.Count > 0) MarkBoardImagesDirty();   // 克隆产生的图片需要存档
             }
             else if (lastMousePoint.X < inkCanvas.GetSelectionBounds().Left ||
             lastMousePoint.Y < inkCanvas.GetSelectionBounds().Top ||
@@ -371,6 +383,9 @@ namespace InkCanvasForPDF.Board
                 StrokesSelectionClone = new StrokeCollection();
                 ImagesSelectionClone = new List<Image>();
             }
+            // 拖动结束后图片位置已变，标记存档（选择遮罩 MouseUp 覆盖鼠标与触摸拖动两条路径）
+            if (InkCanvasImageHelper.GetSelectedImages(inkCanvas).Count > 0)
+                MarkBoardImagesDirty();
         }
 
         private void BtnSelect_Click(object sender, RoutedEventArgs e)

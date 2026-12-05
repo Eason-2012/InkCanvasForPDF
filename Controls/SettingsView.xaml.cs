@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -100,16 +101,18 @@ public partial class SettingsView : System.Windows.Controls.UserControl
                 vm.InkTool.EraserSize = InkToolViewModel.EraserSizeFromSlider(vm.Settings.EraserSizeSetting);
                 // 外观页初始即按保存值同步浮动栏文字。
                 FloatBarTextChanged?.Invoke(vm.Settings.IsEnableDisPlayFloatBarText);
-                // 启动恢复：主题选择与两条墨迹栏缩放/透明度滑块（滑块值 = 设置 ×100；边距滑块由绑定自动同步）。
+                // 启动恢复：主题选择与画板墨迹栏三项输入框（显示值用 0.## 去掉多余小数）。
                 ComboBoxTheme.SelectedIndex = Math.Clamp(vm.Settings.Theme, 0, 2);
-                FloatingBarScaleSlider.Value = vm.Settings.FloatingBarScale * 100;
-                BlackboardScaleSlider.Value = vm.Settings.BlackboardBarScale * 100;
-                FloatingBarOpacitySlider.Value = vm.Settings.FloatingBarOpacity * 100;
-                BlackboardOpacitySlider.Value = vm.Settings.BlackboardBarOpacity * 100;
-                // 边距数值提示（带 px；滑块 0~50，超界旧值按界显示）。
-                FloatingBarBottomMarginValue.Text = $"{Math.Clamp((int)vm.Settings.FloatingBarBottomMargin, 0, 50)}px";
-                FloatingBarRightMarginValue.Text = $"{Math.Clamp((int)vm.Settings.FloatingBarRightMargin, 0, 50)}px";
-                BlackboardBottomMarginValue.Text = $"{Math.Clamp((int)vm.Settings.BlackboardBarBottomMargin, 0, 50)}px";
+                BlackboardScaleBox.Text = FormatBarNumber(vm.Settings.BlackboardBarScale * 100);
+                BlackboardBottomMarginBox.Text = FormatBarNumber(vm.Settings.BlackboardBarBottomMargin);
+                BlackboardOpacityBox.Text = FormatBarNumber(vm.Settings.BlackboardBarOpacity * 100);
+                // PDF 墨迹栏：预设位置 + 布局输入框回填（单位在框外，显示值用 0.## 去掉多余小数）。
+                ComboBoxFloatingBarPosition.SelectedIndex = Math.Clamp(vm.Settings.FloatingBarPosition, 0, 5);
+                UpdateFloatingBarPositionUi();
+                FloatingBarScaleBox.Text = FormatBarNumber(vm.Settings.FloatingBarScale * 100);
+                FloatingBarVerticalMarginBox.Text = FormatBarNumber(vm.Settings.FloatingBarBottomMargin);
+                FloatingBarSideMarginBox.Text = FormatBarNumber(vm.Settings.FloatingBarRightMargin);
+                FloatingBarOpacityBox.Text = FormatBarNumber(vm.Settings.FloatingBarOpacity * 100);
                 // 主题色：应用保存的强调色。
                 ThemeService.ApplyAccent(vm.Settings.AccentColor);
                 // 墨迹识别：相似度门槛滑块回填（百分比即门槛；开关走绑定自动同步）。
@@ -424,7 +427,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         SettingsService.Save(vm.Settings);
     }
 
-    /// <summary>墨迹过短关闭笔锋：留空或 0 = 关闭；其余解析并钳制 0~50px 后写回设置、存盘并通知 MainWindow 同步控制器。</summary>
+    /// <summary>墨迹过短关闭笔锋：留空或 0 = 关闭；其余解析后仅保证 ≥0（有效范围），无上限，写回设置、存盘并通知 MainWindow 同步控制器。</summary>
     private void ShortInkLengthBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (Vm is not { } vm)
@@ -439,7 +442,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         {
             return;   // 中途输入（负号/字母等）不处理，保留上次有效值
         }
-        px = Math.Clamp(px, 0, 50);
+        px = Math.Max(0, px);   // 仅有效下限，不限制大小上限
         if (Math.Abs(vm.Settings.ShortInkLengthPx - px) < 1e-9)
             return;   // 回填或同值：不重复存盘
         vm.Settings.ShortInkLengthPx = px;
@@ -517,14 +520,14 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         ShortInkLengthCard.Visibility = visibility;
     }
 
-    /// <summary>时间笔锋长满时间输入：解析并钳制 10~1000ms 后写回设置、存盘并通知 MainWindow 同步控制器。</summary>
+    /// <summary>时间笔锋长满时间输入：解析后仅保证 ≥1ms（有效范围），无上限，写回设置、存盘并通知 MainWindow 同步控制器。</summary>
     private void TimePenGrowMsBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (Vm is not { } vm)
             return;
         if (!int.TryParse(TimePenGrowMsBox.Text.Trim(), out int ms))
             return;   // 中途输入（空串/负号等）不处理，保留上次有效值
-        ms = Math.Clamp(ms, 10, 1000);
+        ms = Math.Max(1, ms);   // 仅有效下限，不限制大小上限
         if (vm.Settings.TimePenGrowMs == ms)
             return;   // 回填或同值：不重复存盘
         vm.Settings.TimePenGrowMs = ms;
@@ -553,77 +556,154 @@ public partial class SettingsView : System.Windows.Controls.UserControl
 
     // ────────── PDF 墨迹栏 / 黑板墨迹栏布局（缩放/边距/背景色；任何变更 → 存盘 + 通知 MainWindow 应用）──────────
 
-    private void FloatingBarScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void ComboBoxFloatingBarPosition_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (Vm is not { } vm)
             return;
-        vm.Settings.FloatingBarScale = e.NewValue / 100.0;
-        FloatingBarScaleValue.Text = $"{(int)e.NewValue}%";
+        vm.Settings.FloatingBarPosition = Math.Clamp(ComboBoxFloatingBarPosition.SelectedIndex, 0, 5);
+        UpdateFloatingBarPositionUi();
         BarLayoutChanged?.Invoke();
         SettingsService.Save(vm.Settings);
     }
 
-    private void FloatingBarBottomMarginSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    /// <summary>预设位置联动：顶部预设把纵向边距改名「顶部边距」并换 PaddingTop；中间预设隐藏左/右侧边距行。</summary>
+    private void UpdateFloatingBarPositionUi()
     {
-        if (Vm is not { } vm)
+        int pos = Math.Clamp(ComboBoxFloatingBarPosition.SelectedIndex, 0, 5);
+        bool isTop = pos is 0 or 1 or 2;
+        CardFloatingBarVerticalMargin.Header = isTop ? "顶部边距" : "底部边距";
+        FloatingBarVerticalMarginIcon.Icon = isTop ? FIcon.PaddingTop : FIcon.PaddingDown;
+
+        switch (pos)
+        {
+            case 0:
+            case 3:
+                CardFloatingBarSideMargin.Visibility = Visibility.Visible;
+                CardFloatingBarSideMargin.Header = "左侧边距";
+                FloatingBarSideMarginIcon.Icon = FIcon.PaddingLeft;
+                break;
+            case 2:
+            case 5:
+                CardFloatingBarSideMargin.Visibility = Visibility.Visible;
+                CardFloatingBarSideMargin.Header = "右侧边距";
+                FloatingBarSideMarginIcon.Icon = FIcon.PaddingRight;
+                break;
+            default:   // 1 中上侧 / 4 中下侧：水平居中，无需左右边距
+                CardFloatingBarSideMargin.Visibility = Visibility.Collapsed;
+                break;
+        }
+    }
+
+    private void BarNumberBox_LostFocus(object sender, RoutedEventArgs e) => CommitBarNumberBox(sender as TextBox);
+
+    private void BarNumberBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter)
             return;
-        FloatingBarBottomMarginValue.Text = $"{(int)e.NewValue}px";   // 滑块 TwoWay 绑定已写回 Settings
+        e.Handled = true;
+        CommitBarNumberBox(sender as TextBox);
+        Keyboard.ClearFocus();   // 失焦再走一次提交（同值幂等），并让用户看到规范化后的文本
+    }
+
+    /// <summary>墨迹栏布局输入框提交：失焦/回车时校验并写回；无效输入恢复当前设置值。
+    /// 缩放/边距不设大小上限（仅缩放 > 0、边距 ≥ 0），不透明度只允许 0~100%。</summary>
+    private void CommitBarNumberBox(TextBox? box)
+    {
+        if (Vm is not { } vm || box is null)
+            return;
+        if (!double.TryParse(box.Text.Trim(), out double value))
+        {
+            box.Text = FormatBarNumber(GetBarBoxValue(vm, box.Name));
+            return;
+        }
+
+        bool changed;
+        switch (box.Name)
+        {
+            case nameof(FloatingBarScaleBox):
+                if (value <= 0)
+                {
+                    box.Text = FormatBarNumber(vm.Settings.FloatingBarScale * 100);
+                    return;
+                }
+                changed = Math.Abs(vm.Settings.FloatingBarScale - value / 100.0) > 1e-9;
+                vm.Settings.FloatingBarScale = value / 100.0;
+                break;
+            case nameof(FloatingBarVerticalMarginBox):
+                if (value < 0)
+                {
+                    box.Text = FormatBarNumber(vm.Settings.FloatingBarBottomMargin);
+                    return;
+                }
+                changed = Math.Abs(vm.Settings.FloatingBarBottomMargin - value) > 1e-9;
+                vm.Settings.FloatingBarBottomMargin = value;
+                break;
+            case nameof(FloatingBarSideMarginBox):
+                if (value < 0)
+                {
+                    box.Text = FormatBarNumber(vm.Settings.FloatingBarRightMargin);
+                    return;
+                }
+                changed = Math.Abs(vm.Settings.FloatingBarRightMargin - value) > 1e-9;
+                vm.Settings.FloatingBarRightMargin = value;
+                break;
+            case nameof(FloatingBarOpacityBox):
+                value = Math.Clamp(value, 0, 100);
+                changed = Math.Abs(vm.Settings.FloatingBarOpacity - value / 100.0) > 1e-9;
+                vm.Settings.FloatingBarOpacity = value / 100.0;
+                break;
+            case nameof(BlackboardScaleBox):
+                if (value <= 0)
+                {
+                    box.Text = FormatBarNumber(vm.Settings.BlackboardBarScale * 100);
+                    return;
+                }
+                changed = Math.Abs(vm.Settings.BlackboardBarScale - value / 100.0) > 1e-9;
+                vm.Settings.BlackboardBarScale = value / 100.0;
+                break;
+            case nameof(BlackboardBottomMarginBox):
+                if (value < 0)
+                {
+                    box.Text = FormatBarNumber(vm.Settings.BlackboardBarBottomMargin);
+                    return;
+                }
+                changed = Math.Abs(vm.Settings.BlackboardBarBottomMargin - value) > 1e-9;
+                vm.Settings.BlackboardBarBottomMargin = value;
+                break;
+            case nameof(BlackboardOpacityBox):
+                value = Math.Clamp(value, 0, 100);
+                changed = Math.Abs(vm.Settings.BlackboardBarOpacity - value / 100.0) > 1e-9;
+                vm.Settings.BlackboardBarOpacity = value / 100.0;
+                break;
+            default:
+                return;
+        }
+
+        box.Text = FormatBarNumber(value);
+        if (!changed)
+            return;
         BarLayoutChanged?.Invoke();
         SettingsService.Save(vm.Settings);
     }
 
-    private void FloatingBarRightMarginSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private static double GetBarBoxValue(MainViewModel vm, string boxName) => boxName switch
     {
-        if (Vm is not { } vm)
-            return;
-        FloatingBarRightMarginValue.Text = $"{(int)e.NewValue}px";
-        BarLayoutChanged?.Invoke();
-        SettingsService.Save(vm.Settings);
-    }
+        nameof(FloatingBarScaleBox) => vm.Settings.FloatingBarScale * 100,
+        nameof(FloatingBarVerticalMarginBox) => vm.Settings.FloatingBarBottomMargin,
+        nameof(FloatingBarSideMarginBox) => vm.Settings.FloatingBarRightMargin,
+        nameof(FloatingBarOpacityBox) => vm.Settings.FloatingBarOpacity * 100,
+        nameof(BlackboardScaleBox) => vm.Settings.BlackboardBarScale * 100,
+        nameof(BlackboardBottomMarginBox) => vm.Settings.BlackboardBarBottomMargin,
+        nameof(BlackboardOpacityBox) => vm.Settings.BlackboardBarOpacity * 100,
+        _ => 0,
+    };
 
-    private void FloatingBarOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (Vm is not { } vm)
-            return;
-        vm.Settings.FloatingBarOpacity = e.NewValue / 100.0;
-        FloatingBarOpacityValue.Text = $"{(int)e.NewValue}%";
-        BarLayoutChanged?.Invoke();
-        SettingsService.Save(vm.Settings);
-    }
+    private static string FormatBarNumber(double value) => value.ToString("0.##");
 
     private void ColorfulFloatingBarToggle_Toggled(object sender, RoutedEventArgs e)
     {
         if (Vm is not { } vm)
             return;
-        BarLayoutChanged?.Invoke();
-        SettingsService.Save(vm.Settings);
-    }
-
-    private void BlackboardScaleSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (Vm is not { } vm)
-            return;
-        vm.Settings.BlackboardBarScale = e.NewValue / 100.0;
-        BlackboardScaleValue.Text = $"{(int)e.NewValue}%";
-        BarLayoutChanged?.Invoke();
-        SettingsService.Save(vm.Settings);
-    }
-
-    private void BlackboardBottomMarginSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (Vm is not { } vm)
-            return;
-        BlackboardBottomMarginValue.Text = $"{(int)e.NewValue}px";   // 滑块 TwoWay 绑定已写回 Settings
-        BarLayoutChanged?.Invoke();
-        SettingsService.Save(vm.Settings);
-    }
-
-    private void BlackboardOpacitySlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
-    {
-        if (Vm is not { } vm)
-            return;
-        vm.Settings.BlackboardBarOpacity = e.NewValue / 100.0;
-        BlackboardOpacityValue.Text = $"{(int)e.NewValue}%";
         BarLayoutChanged?.Invoke();
         SettingsService.Save(vm.Settings);
     }
@@ -671,14 +751,14 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         PauseInkToShapeChanged?.Invoke();
     }
 
-    /// <summary>停顿触发时间输入：解析并钳制 50~5000ms 后写回设置、存盘并通知重推画板。</summary>
+    /// <summary>停顿触发时间输入：解析后仅保证 ≥1ms（有效范围），无上限，写回设置、存盘并通知重推画板。</summary>
     private void PauseInkToShapeDelayMsBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (Vm is not { } vm)
             return;
         if (!int.TryParse(PauseInkToShapeDelayMsBox.Text.Trim(), out int ms))
             return;   // 中途输入（空串/负号等）不处理，保留上次有效值
-        ms = Math.Clamp(ms, 50, 5000);
+        ms = Math.Max(1, ms);   // 仅有效下限，不限制大小上限
         if (vm.Settings.PauseInkToShapeDelayMs == ms)
             return;   // 回填或同值：不重复存盘
         vm.Settings.PauseInkToShapeDelayMs = ms;
@@ -686,14 +766,14 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         PauseInkToShapeChanged?.Invoke();
     }
 
-    /// <summary>停顿容错值输入：解析并钳制 0~100px 后写回设置、存盘并通知重推画板。</summary>
+    /// <summary>停顿容错值输入：解析后仅保证 ≥0px（有效范围），无上限，写回设置、存盘并通知重推画板。</summary>
     private void PauseInkToShapeToleranceBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (Vm is not { } vm)
             return;
         if (!int.TryParse(PauseInkToShapeToleranceBox.Text.Trim(), out int px))
             return;
-        px = Math.Clamp(px, 0, 100);
+        px = Math.Max(0, px);   // 仅有效下限，不限制大小上限
         if (vm.Settings.PauseInkToShapeTolerancePx == px)
             return;
         vm.Settings.PauseInkToShapeTolerancePx = px;
@@ -720,28 +800,28 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         SettingsService.Save(vm.Settings);
     }
 
-    /// <summary>手掌模式触摸阈值输入：解析并钳制 0~9999px 后写回 FingerModeBoundsWidth 并存盘。</summary>
+    /// <summary>手掌模式触摸阈值输入：解析后仅保证 ≥0px（有效范围），无上限，写回 FingerModeBoundsWidth 并存盘。</summary>
     private void PalmModeThresholdBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (Vm is not { } vm)
             return;
         if (!int.TryParse(PalmModeThresholdBox.Text.Trim(), out int px))
             return;   // 中途输入（空串/负号等）不处理，保留上次有效值
-        px = Math.Clamp(px, 0, 9999);
+        px = Math.Max(0, px);   // 仅有效下限，不限制大小上限
         if (vm.Settings.FingerModeBoundsWidth == px)
             return;   // 回填或同值：不重复存盘
         vm.Settings.FingerModeBoundsWidth = px;
         SettingsService.Save(vm.Settings);
     }
 
-    /// <summary>笔尖模式触摸阈值输入：解析并钳制 0~9999px 后写回 NibModeBoundsWidth 并存盘。</summary>
+    /// <summary>笔尖模式触摸阈值输入：解析后仅保证 ≥0px（有效范围），无上限，写回 NibModeBoundsWidth 并存盘。</summary>
     private void NibModeThresholdBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (Vm is not { } vm)
             return;
         if (!int.TryParse(NibModeThresholdBox.Text.Trim(), out int px))
             return;
-        px = Math.Clamp(px, 0, 9999);
+        px = Math.Max(0, px);   // 仅有效下限，不限制大小上限
         if (vm.Settings.NibModeBoundsWidth == px)
             return;
         vm.Settings.NibModeBoundsWidth = px;
@@ -769,14 +849,14 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         SettingsService.Save(vm.Settings);
     }
 
-    /// <summary>保留天数输入：解析并钳制 1~3650 天后写回并存盘（照 TimePenGrowMsBox 模板）。</summary>
+    /// <summary>保留天数输入：解析后仅保证 ≥1 天（有效范围），无上限，写回并存盘（照 TimePenGrowMsBox 模板）。</summary>
     private void AutoCleanDaysBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (Vm is not { } vm)
             return;
         if (!int.TryParse(AutoCleanDaysBox.Text.Trim(), out int days))
             return;   // 中途输入（空串/负号等）不处理，保留上次有效值
-        days = Math.Clamp(days, 1, 3650);
+        days = Math.Max(1, days);   // 仅有效下限，不限制大小上限
         if (vm.Settings.AutoCleanInkDays == days)
             return;   // 回填或同值：不重复存盘
         vm.Settings.AutoCleanInkDays = days;

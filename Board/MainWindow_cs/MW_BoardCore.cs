@@ -7,6 +7,7 @@ using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using InkCanvasForPDF.Board.Helpers;
 using InkCanvasForPDF.Controls;
 using InkCanvasForPDF.Services;
 using iNKORE.UI.WPF.Modern.Controls;
@@ -519,6 +520,20 @@ namespace InkCanvasForPDF.Board
         // ICA SymbolIconDelete_MouseUp:273-291（PPT 截图分支裁剪）；返回是否实际移除了笔画（供清空滑块决定切换模式/关菜单）
         private bool SymbolIconDelete_MouseUp(object sender, RoutedEventArgs e)
         {
+            // 选中图片（可能同时选中笔画）：删除图片并把选中的笔画一并删掉；
+            // 必须先于「无选中笔画但画布有笔画 → 清空全部」分支，否则会误清空整页笔画。
+            var selectedImages = InkCanvasImageHelper.GetSelectedImages(inkCanvas);
+            if (selectedImages.Count > 0)
+            {
+                foreach (var image in selectedImages)
+                    inkCanvas.Children.Remove(image);
+                if (inkCanvas.GetSelectedStrokes().Count > 0)
+                    inkCanvas.Strokes.Remove(inkCanvas.GetSelectedStrokes());
+                inkCanvas.Select(new StrokeCollection());
+                GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
+                MarkBoardImagesDirty();
+                return true;
+            }
             if (inkCanvas.GetSelectedStrokes().Count > 0)
             {
                 inkCanvas.Strokes.Remove(inkCanvas.GetSelectedStrokes());
