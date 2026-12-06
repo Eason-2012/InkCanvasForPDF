@@ -47,25 +47,24 @@ public partial class InkToolBar
         double s = ViewboxFloatingBarScaleTransform.ScaleX * 0.65;
         BorderDrawShape.LayoutTransform = new ScaleTransform(s, s);
         ShapePalette.PlacementTarget = BtnDrawShape;
-        // 打开前预设动画初态（纯滑入：整块位于终点下方，150ms EaseOut 由快到慢滑入）：
+        // 打开前预设动画初态（纯滑入：向下弹出时整块位于上方，否则位于下方，150ms EaseOut）：
         // Popup 首帧呈现时即为动画起点，不闪终态；Opacity 恒 1 无淡入
         PopupFlyAnimator.EnsureMeasured(BorderDrawShape);   // 首开 ActualHeight=0：先同步布局取真实高度
-        BorderDrawShape.RenderTransform = new TranslateTransform(0, BorderDrawShape.ActualHeight);
-        BorderDrawShape.RenderTransformOrigin = new Point(0.5, 1);
+        PresetMenuFlyIn(BorderDrawShape);
         ShapePalette.IsOpen = true;   // FlyIn 由 Opened 事件经 Dispatcher 启动；点外关闭在打开时挂接
         HookShapePanelOutsideClose();
     }
 
     private void CollapseBorderDrawShape()
     {
-        PopupFlyAnimator.FlyOut(ShapePalette, BorderDrawShape);   // 滑出动画播完才 IsOpen=false（点外关闭挂接由 Closed 摘除）
+        PopupFlyAnimator.FlyOut(ShapePalette, BorderDrawShape, MenuOpensDownward);   // 滑出动画播完才 IsOpen=false（点外关闭挂接由 Closed 摘除）
     }
 
     /// <summary>面板滑入动画（纯滑入：整块从下方滑入，150ms CircleEase EaseOut 由快到慢，无淡入）。
     /// 由 ShapePalette.Opened 经 Dispatcher（Loaded 优先级）调用：Popup 子树就绪后动画才启动。
     /// 动画统一实现在 PopupFlyAnimator。</summary>
     private void FlyInShapePalette()
-        => PopupFlyAnimator.FlyIn(ShapePalette, BorderDrawShape);
+        => PopupFlyAnimator.FlyIn(ShapePalette, BorderDrawShape, MenuOpensDownward);
 
     /// <summary>面板外点击关闭（非固定状态生效；宿主 Window PreviewMouseDown 隧道入口，打开时挂接/关闭时摘除）。</summary>
     private void ShapePanelOutsideDown(object sender, MouseButtonEventArgs e)

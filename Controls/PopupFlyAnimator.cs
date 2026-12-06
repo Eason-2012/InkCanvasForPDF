@@ -9,8 +9,9 @@ using System.Windows.Media.Animation;
 namespace InkCanvasForPDF.Controls;
 
 /// <summary>弹出菜单统一滑入/滑出动画：150ms CircleEase 纯位移（无淡入淡出，Opacity 恒为 1）。
-/// 滑入 EaseOut（由快到慢）：From=面板实际高度 → 0，面板从完全位于终点下方整块完全滑入；
-/// 滑出 EaseIn（由慢到快）：当前 Y → 面板实际高度，Storyboard.Completed 后才真正 IsOpen=false。
+/// 向上弹出（opensDownward=false）：滑入 From=+面板实际高度 → 0（从下方整块滑入），滑出到 +高度；
+/// 向下弹出（opensDownward=true）：滑入 From=-面板实际高度 → 0（从上方整块滑入），滑出到 -高度。
+/// 滑入 EaseOut（由快到慢）、滑出 EaseIn（由慢到快），Storyboard.Completed 后才真正 IsOpen=false。
 /// FlyOut 幂等：滑出进行中重复调用为 no-op（点外关闭/HideSubPanels 等重复触发安全）。</summary>
 public static class PopupFlyAnimator
 {
@@ -21,20 +22,22 @@ public static class PopupFlyAnimator
     /// <summary>该 Popup 是否处于滑出动画中（toggle 分支据此中止并重开，避免死点）。</summary>
     public static bool IsClosing(Popup popup) => Closing.Contains(popup);
 
-    /// <summary>滑入。停掉该 Popup 残留动画，预设初态（整块在终点下方）并播 150ms EaseOut。
+    /// <summary>滑入。停掉该 Popup 残留动画，预设初态（整块在终点下方或上方）并播 150ms EaseOut。
+    /// opensDownward=true 时（栏在顶部、菜单挂按钮下方）从上方滑入，否则从下方滑入。
     /// 由 Popup.Opened 经 Dispatcher（Loaded 优先级）调用：布局已完成、首帧未呈现，ActualHeight 可用。</summary>
-    public static void FlyIn(Popup popup, FrameworkElement root)
+    public static void FlyIn(Popup popup, FrameworkElement root, bool opensDownward = false)
     {
         Stop(popup);
         EnsureMeasured(root);   // 首开时子树可能尚未布局：先取真实高度，避免 SlideDistance 退化为 10px 兜底
         double h = SlideDistance(root);
+        double from = opensDownward ? -h : h;
         root.Opacity = 1;   // 纯滑入：不淡入，恒不透明
-        root.RenderTransformOrigin = new Point(0.5, 1);
-        root.RenderTransform = new TranslateTransform(0, h);
+        root.RenderTransformOrigin = new Point(0.5, opensDownward ? 0 : 1);
+        root.RenderTransform = new TranslateTransform(0, from);
 
         var slide = new DoubleAnimation
         {
-            From = h,
+            From = from,
             To = 0,
             Duration = Duration,
             EasingFunction = new CircleEase { EasingMode = EasingMode.EaseOut }   // 由快到慢
@@ -48,9 +51,9 @@ public static class PopupFlyAnimator
         Running[popup] = sb;
     }
 
-    /// <summary>滑出（幂等）。从当前位置播 150ms EaseIn 滑到面板完全位于终点下方，
-    /// Completed 后才真正 popup.IsOpen=false（Closed 事件及其清理随之触发）。</summary>
-    public static void FlyOut(Popup popup, FrameworkElement root)
+    /// <summary>滑出（幂等）。从当前位置播 150ms EaseIn 滑到面板完全位于终点下方（opensDownward=false）
+    /// 或上方（opensDownward=true），Completed 后才真正 popup.IsOpen=false（Closed 事件及其清理随之触发）。</summary>
+    public static void FlyOut(Popup popup, FrameworkElement root, bool opensDownward = false)
     {
         if (Closing.Contains(popup))
             return;   // 已在滑出中：重复触发（点外关闭/HideSubPanels）忽略
@@ -60,19 +63,20 @@ public static class PopupFlyAnimator
             from = t.Y;   // 滑入未播完即关：保留当前 Y 作为起点，防止两条动画打架
         else
         {
-            root.RenderTransformOrigin = new Point(0.5, 1);
+            root.RenderTransformOrigin = new Point(0.5, opensDownward ? 0 : 1);
             root.RenderTransform = new TranslateTransform(0, 0);
         }
         double h = SlideDistance(root);
-        if (h < from)
-            h = from;
+        double to = opensDownward ? -h : h;
+        if (Math.Abs(to) < Math.Abs(from))
+            to = from;   // 起点已超出终点：保持原方向（向下弹出时 Y 为负，须按绝对值比较）
 
         Stop(popup);   // 停掉进行中的滑入
 
         var slide = new DoubleAnimation
         {
             From = from,
-            To = h,
+            To = to,
             Duration = Duration,
             EasingFunction = new CircleEase { EasingMode = EasingMode.EaseIn }   // 由慢到快
         };
