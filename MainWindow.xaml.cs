@@ -46,13 +46,16 @@ public partial class MainWindow : Window
     private readonly Dictionary<InkCanvas, Binding> _suppressedEditingBindings = new();   // 抑制前保存的 EditingMode 绑定（恢复时接回）
     private readonly Dictionary<InkCanvas, InkCanvasEditingMode> _suppressedEditingModes = new();   // 无绑定时的原模式（恢复用）
     private readonly Dictionary<InkCanvas, int> _suppressedStrokeBase = new();   // 手势抑制开始时的笔画基线（恢复时删掉之后新增的）
-    // 停墨保留规则：被中断的那一笔最早点已存在 ≥100ms → 收笔保留；否则按原逻辑丢弃
+    // 停墨保留规则：橡皮已擦内容最早点 ≥100ms 才保留（双指缩放不留痕）；笔画不再保留
     private const long StrokeKeepMinAgeMs = 100;
+    // 临时多指书写：单指已写满 100ms 后第二指落下 → 全局临时切多指书写（不断笔），全部抬手 1s 后切回手势
+    private const long TempMultiFingerHoldMs = 100;
+    private const int TempMultiFingerExitDelayMs = 1000;
     private long _pdfFirstTouchDownMs;                       // 第一指落笔时刻（Environment.TickCount64，0=无）
-    private bool _pdfGestureKeepStroke;                       // 本次手势是否保留被中断笔画
     private bool _pdfGestureKeepErase;                        // 本次手势是否保留已擦内容（橡皮 ≥100ms）
-    private readonly Dictionary<InkCanvas, bool> _gestureKeepPending = new();   // 该画布待保留的那一笔尚未提交
-    private bool _gestureEndedCommitWindow;   // 手势已恢复、但晚到的原生提交仍按"保留/丢弃"规则处理（下一次主输入按下即关闭）
+    private bool _pdfTempMultiFinger;                         // 临时多指书写模式（运行时临时，不改用户设置开关）
+    private DispatcherTimer? _tempMultiFingerExitTimer;       // 全部抬手后 1s 切回手势模式
+    private bool _gestureEndedCommitWindow;   // 手势已恢复、但晚到的原生提交仍按"丢弃"规则处理（下一次主输入按下即关闭）
     private bool _pendingInkRestore;          // 手势结束后的恢复已排队（防重复调度）
     // 手写笔抬笔提交：TouchUp 只覆盖触摸，笔擦除必须由 StylusUp 补提交（延迟到 Background，含 InkCanvas 收尾的 StrokesChanged）
     private StylusEventHandler? _pageStylusUpHandler;              // 必须是 UIElement.StylusUpEvent 的委托类型，否则 RemoveHandler 抛类型不匹配
@@ -102,7 +105,7 @@ public partial class MainWindow : Window
     private readonly HashSet<int> _dirtyThumbPages = new();               // 待刷新缩略图的页号（0-based，墨迹变更去抖）
     private DispatcherTimer? _thumbInkTimer;
     private InkCircleCursor? _inkCursor;                                                    // 自定义墨迹光标（橡皮=黑板擦 / 批注笔尖=与笔尖同形，消除"小一圈"）
-    // private TouchCursorHider? _touchCursorHider;                                             // 暂停触摸透明光标接管（TouchCursorHider）：先恢复默认光标，待问题修复后取消注释
+    private TouchCursorHider? _touchCursorHider;   // 触控无光标：默认/手形光标 → 空白光标（调试阶段鼠标同样生效）
     private double _inkCursorWidth;                                                         // 当前光标宽（屏幕 DIP），变化 ≥0.01 才重建
     private double _inkCursorHeight;                                                        // 当前光标高（屏幕 DIP，荧光笔竖长方形宽高不等）
     private bool _inkCursorIsRect;                                                          // 当前光标是否矩形笔尖（缓存键之一）
@@ -169,22 +172,14 @@ public partial class MainWindow : Window
         SettingsView.HighlighterInkStyleChanged += enabled =>      // 荧光笔墨迹样式即时同步画板笔尖
             Board.ApplyHighlighterInkStyle(enabled);
         Board.ApplyHighlighterInkStyle(_viewModel.Settings.HighlighterInkStyleEnabled);   // 启动即同步一次
-        // 暂停触摸透明光标接管（TouchCursorHider）：先恢复默认光标，待问题修复后取消注释。
-        // 触摸输入光标接管：整个应用（进程级 OverrideCursor）触摸时用全透明自绘光标替换系统触摸指针；
-        // 橡皮 / 选择 / 开启「显示画笔光标」时保留原光标；鼠标来源自动恢复。
-        //_touchCursorHider = new TouchCursorHider(
-        //    this,
-        //    () => _viewModel.InkTool.ActiveTool == InkToolMode.Eraser     // PDF 橡皮
-        //          || _viewModel.InkTool.ActiveTool == InkToolMode.Select  // PDF 选择：套索期间保留光标
-        //          || Board.IsEraserActive                                 // 画板橡皮（含画板选择：选中即 forceEraser=true）
-        //          || _viewModel.InkTool.ShowPenCursor,                    // 开启画笔光标 → 保持
-        //    () => PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0);
-        //SourceInitialized += (_, _) => _touchCursorHider?.Attach();   // 句柄就绪后挂 WM_MOUSEMOVE 钩子
-        //Closed += (_, _) =>
-        //{
-        //    _touchCursorHider?.Dispose();   // 进程级 OverrideCursor 必须清空，避免影响其它窗口
-        //    _touchCursorHider = null;
-        //};
+        // 触控无光标：默认箭头/手形光标替换为空白光标（Cursors.None），自定义光标（笔尖/黑板擦/钢笔）保持；
+        // 判定只看最终生效光标本身，不按工具/模式判定；调试阶段不区分来源，鼠标也替换为空白光标。
+        _touchCursorHider = new TouchCursorHider(this);
+        Closed += (_, _) =>
+        {
+            _touchCursorHider?.Dispose();
+            _touchCursorHider = null;
+        };
         SettingsView.PenStyleChanged += style =>   // 笔锋样式全局唯一：设置页改 → 画板即时跟随
         {
             BoardView.Settings.Canvas.InkStyle = style;
@@ -399,10 +394,6 @@ public partial class MainWindow : Window
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler, true);
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchMoveEvent, _pdfTouchMoveHandler, true);
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchUpEvent, _pdfTouchUpHandler, true);
-        // 暂停触摸透明光标接管（TouchCursorHider）：先恢复默认光标，待问题修复后取消注释。
-        // 触摸兜底：部分设备触摸不提升为鼠标消息，按下即接管光标（橡皮/画笔光标开关的保留判定在此内部处理）
-        //AddHandler(UIElement.PreviewTouchDownEvent,
-        //    new EventHandler<TouchEventArgs>(GlobalPreviewTouchDown_HideCursor), true);
         // 缩放（整层 ScaleTransform）变化时同步给墨迹工具：画笔粗细按 DisplayScale 抵消，保证"粗细"设几屏幕就是几。
         _viewModel.PropertyChanged += (_, e) =>
         {
@@ -453,6 +444,7 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(InkToolViewModel.ActiveTool))
             {
+                ExitTempMultiFingerMode();   // 工具切换：临时多指书写立即退出（清标志/停计时/恢复绑定）
                 if (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser)
                     UpdateEraserShapes();
                 // 工具切换即提交未落账的擦除批次（笔擦除拿不到 TouchUp，避免批次跨工具/跨手势滞留后被回滚）
@@ -486,6 +478,7 @@ public partial class MainWindow : Window
             // 选形状/退出形状时确定性同步所有页面画布 EditingMode（不依赖绑定时序，防个别页脱钩残留）
             else if (e.PropertyName == nameof(InkToolViewModel.ShapeDrawMode))
             {
+                ExitTempMultiFingerMode();   // 形状模式切换：临时多指书写立即退出
                 SyncPageEditingModes();
                 bool inShape = _viewModel.InkTool.ShapeDrawMode != 0;
                 // 形状手绘依赖画布自身的 TouchMove/PreviewTouchUp：画布接管 Manipulation，
@@ -508,7 +501,6 @@ public partial class MainWindow : Window
             // 工具切换 / 橡皮粗细 / 画笔粗细 / 画笔光标开关（ShowPenCursor 变更会通知 ForceCursor）变化时刷新自定义光标。
             UpdateInkCursor();
             RefreshTimePressureArmed();   // 笔锋样式/工具/颜色变化时重算时间笔锋武装状态
-            // _touchCursorHider?.Refresh();   // 切橡皮 / 开关「显示画笔光标」时，触摸态下的光标接管即时跟随（暂停：透明光标接管已停用）
         };
         // 最小化/恢复：StateChanged 必定触发（IsVisibleChanged 对最小化不可靠）。
         // 最小化时暂停渲染/释放定时器；恢复前台用多帧 Opacity 遮罩：让 WPF 渲染目标重建
@@ -1168,7 +1160,13 @@ public partial class MainWindow : Window
     /// 手指数与停墨逻辑同源（_pdfActiveTouchIds，IsPalmTouch 手掌不计入）。</summary>
     private bool IsPdfGestureAllowed =>
         !_viewModel.InkTool.IsInkMode
-        || (!_viewModel.InkTool.IsMultiFingerInk && _pdfActiveTouchIds.Count >= 2);
+        || (!(_viewModel.InkTool.IsMultiFingerInk || _pdfTempMultiFinger) && _pdfActiveTouchIds.Count >= 2);
+
+    /// <summary>临时多指书写的触发门（仅画笔书写工具、非形状手绘、无选区遮罩）。</summary>
+    private bool IsTempMultiFingerTrigger =>
+        _viewModel.InkTool.ActiveTool == InkToolMode.Pen
+        && _viewModel.InkTool.ShapeDrawMode == 0
+        && !IsAnySelectionCoverVisible;
 
     /// <summary>剔除已失活的触摸设备（抬指/系统手势丢失时 TouchUp 不会到达）：
     /// 残留的设备会让单指被当成双指（透传平移、陈旧点参与捏合），并让抑制状态永远无法解除。</summary>
@@ -1206,8 +1204,8 @@ public partial class MainWindow : Window
         return new System.Windows.Point(sx / _pdfTouchPoints.Count, sy / _pdfTouchPoints.Count);
     }
 
-    /// <summary>第二指落下：非鼠标状态（笔/橡皮/形状/无选区的选择）停墨，让双指走 WPF Manipulation 的平移 + 捏合缩放。
-    /// 选区遮罩可见时不抑制——双指继续变换选区（ICA 语义）。</summary>
+    /// <summary>第二指落下：第一指已写满 100ms → 全局临时切多指书写（第一指不断笔，各指可写）；
+    /// 否则停墨进入双指手势（缩放/平移，被中断笔画一律丢弃）。选区遮罩可见时不抑制——双指继续变换选区（ICA 语义）。</summary>
     private void PdfView_PreviewTouchDown(object? sender, TouchEventArgs e)
     {
         PurgeInactiveTouches();   // 抬指丢失的设备先剔除，防单指被当成双指（透传移动/误缩放）
@@ -1219,12 +1217,23 @@ public partial class MainWindow : Window
         _pdfActiveTouchIds[e.TouchDevice.Id] = e.TouchDevice;
         if (_pdfActiveTouchIds.Count == 1)
         {
+            _tempMultiFingerExitTimer?.Stop();   // 有手指重新落下：取消 1s 切回手势计时
             if (!_inkGestureSuppressed)
                 CloseGestureCommitWindow();   // 新的主输入开始：上一手势的晚到提交窗口关闭（抑制中的恢复还要用基线，不在此清）
             _gestureEraseBaseSerial = _eraseBatchSerial;   // 记录手势开始前是否已有遗留擦除批次
-            _pdfFirstTouchDownMs = Environment.TickCount64;   // 第一指落笔时刻 = 在绘笔画最早点时刻（保留判定用）
+            _pdfFirstTouchDownMs = Environment.TickCount64;   // 第一指落笔时刻（临时多指书写触发计时用）
             _touchGesture = TouchGestureKind.Undecided;
             _pdfTouchPoints.Clear();   // 清上一轮残留，只保留本次真实触点
+            // 新手势第一指落下（前一接触已全部抬起）：清残留主设备/落笔登记，防抬笔丢失造成的僵尸主设备
+            // 让后续设备永远采集不到湿墨；当前指若因此错过采集，在落点页按采集点/当前触点补建会话。
+            foreach (var canvas in _pageInkCanvases)
+            {
+                if (canvas is not PageInkCanvas pc)
+                    continue;
+                pc.TraceStore.DropStale(_pdfActiveTouchIds.Keys);
+                pc.Controller.PurgeDevicesExcept(_pdfActiveTouchIds.Keys);
+                AdoptCurrentTouchSessionIfNeeded(pc, e.TouchDevice);
+            }
         }
         else
         {
@@ -1236,10 +1245,20 @@ public partial class MainWindow : Window
             return;   // 多指书写开：不做第 2 指停墨，各指同时落笔成墨
         if (_pdfActiveTouchIds.Count < 2)
             return;   // 单指：正常书写
+        if (_pdfTempMultiFinger)
+            return;   // 临时多指书写中：各指正常自绘书写，不进入手势
         if (_inkGestureSuppressed)
             return;
         if (!_viewModel.InkTool.IsInkMode || IsAnySelectionCoverVisible)
             return;
+
+        // 第一指已写满 100ms → 不进入手势，临时切多指书写（第一指不断笔继续写，全部抬手 1s 后切回手势模式）
+        long firstAge = _pdfFirstTouchDownMs == 0 ? 0 : Environment.TickCount64 - _pdfFirstTouchDownMs;
+        if (IsTempMultiFingerTrigger && firstAge >= TempMultiFingerHoldMs)
+        {
+            EnterTempMultiFingerMode();
+            return;
+        }
 
         // 橡皮：≥100ms 的擦除落账保留；<100ms 仍回滚（双指缩放不留痕）。须在基线记录之前：回滚会改变 Strokes.Count
         // 手势开始前就存在的批次（笔擦除未及时提交等）一律只提交、绝不回滚，防"擦掉的全回来"
@@ -1258,29 +1277,15 @@ public partial class MainWindow : Window
             }
         }
 
-        // 停墨保留判定（纯时间规则）：第一指已写够 100ms → 这一笔收笔保留，否则仍按原逻辑丢弃
-        _pdfGestureKeepStroke = _pdfFirstTouchDownMs != 0
-            && Environment.TickCount64 - _pdfFirstTouchDownMs >= StrokeKeepMinAgeMs;
-
         foreach (var canvas in _pageInkCanvases)
         {
             if (canvas is PageInkCanvas pc)
-            {
-                // 保留：停收点但保样本与湿墨（等原生笔画收笔时定格）；丢弃：清湿墨但保留主设备身份
-                if (_pdfGestureKeepStroke)
-                    pc.Controller.FreezeCollectAll();
-                else
-                    pc.Controller.AbortStrokeKeepPrimary();   // 不用 AbortStroke：清 primary 会让仍在按的第二指被认成主设备并开始画墨
-            }
+                pc.Controller.AbortStroke();   // 停墨统一彻底清场（会话/主设备/落笔登记全清，防僵尸主设备）
 
             // EditingMode 是 OneWay 绑定，裸赋值会清绑定：摘绑定→置 None→（恢复时接回），同 MainWindow_ShapeDrawing 手法
             var modeProperty = InkCanvas.EditingModeProperty;
             var binding = BindingOperations.GetBindingExpression(canvas, modeProperty);
             int strokesBefore = canvas.Strokes.Count;
-            bool wasInk = canvas.EditingMode == InkCanvasEditingMode.Ink;   // 切 None 后就丢了原模式，先记
-            // 采集点必须在切 None 之前取出：切模式会触发整套输入收尾，事后取点可能已被清空
-            IReadOnlyList<StylusPoint> keptPoints = Array.Empty<StylusPoint>();
-            bool hasTrace = canvas is PageInkCanvas traceCanvas && traceCanvas.TraceStore.TryTake(out keptPoints);
             if (!_suppressedStrokeBase.ContainsKey(canvas))
                 _suppressedStrokeBase[canvas] = strokesBefore;   // 基线只记一次：恢复时删掉手势期间新增的全部笔画
             if (binding != null)
@@ -1293,47 +1298,9 @@ public partial class MainWindow : Window
                 // 绑定已脱钩（如之前摘过没接回）：记原模式值，恢复时按值还原，不能整页跳过
                 _suppressedEditingModes[canvas] = canvas.EditingMode;
             }
-            if (_pdfGestureKeepStroke && hasTrace)
-                _gestureKeepPending[canvas] = true;   // 必须在切 None 之前登记：提交可能发生在切换瞬间，守卫要消费它
             canvas.EditingMode = InkCanvasEditingMode.None;
-            // 第 1 指落下时 InkCanvas 已开始一笔；切 None 时 WPF 会丢弃在绘湿墨（多数情况下直接丢，抬笔也不再提交）→
-            // 不处理就整笔消失。这里把本次输入新增的笔画移除（CodeInput 门：不写撤销历史；
-            // PageStrokes_StrokesChanged 的笔画级订阅/_strokePage 簿记仍随事件正常回收）。
-            if (_pdfGestureKeepStroke)
-            {
-                if (canvas.Strokes.Count > strokesBefore)
-                {
-                    // WPF 这次确实提交了：保住这一笔，把手势基线抬到它之后（RestoreSuppressedInk 不会删）
-                    _suppressedStrokeBase[canvas] = canvas.Strokes.Count;
-                    _gestureKeepPending[canvas] = false;
-                }
-                else if (wasInk && hasTrace)
-                {
-                    // WPF 丢弃了湿墨且抬笔不会再提交：用采集点重建这一笔，走正常收笔处理
-                    RebuildStrokeFromPoints(canvas, keptPoints);
-                    if (canvas is PageInkCanvas keptCanvas)
-                        keptCanvas.Controller.AbortStrokeKeepPrimary();   // 干墨已重建：清叠加层湿墨，主设备身份保留给仍在按的第一指
-                    _suppressedStrokeBase[canvas] = canvas.Strokes.Count;
-                    _gestureKeepPending[canvas] = false;
-                }
-                // 其余情况（无采集点/非 Ink 模式）：保留 keepPending，等抬指后的延迟提交由守卫消费
-            }
-            else if (canvas.Strokes.Count > strokesBefore)
-            {
-                var interrupted = new StrokeCollection();
-                for (int i = strokesBefore; i < canvas.Strokes.Count; i++)
-                    interrupted.Add(canvas.Strokes[i]);
-                var savedCommitType = _currentCommitType;
-                _currentCommitType = CommitReason.CodeInput;
-                try
-                {
-                    canvas.Strokes.Remove(interrupted);
-                }
-                finally
-                {
-                    _currentCommitType = savedCommitType;
-                }
-            }
+            // 切 None 时 WPF 可能把在绘笔画提交成干墨：一律移除（不保留、不重建；CodeInput 门不进撤销历史）
+            RemoveNewStrokes(canvas, strokesBefore);
         }
         if (_viewModel.InkTool.ActiveTool != InkToolMode.Eraser)
             FlushEraserBatch();   // 手掌擦除批处理照旧落账；橡皮批处理手势期间只累积，结束时统一回滚
@@ -1373,12 +1340,20 @@ public partial class MainWindow : Window
             return;
         _pdfFirstTouchDownMs = 0;   // 全部抬指：下一笔重新计时
         _touchGesture = TouchGestureKind.Undecided;
+        if (_pdfTempMultiFinger)
+        {
+            // 临时多指书写：全部抬手后 1s 切回手势模式（期间再落指则 PreviewTouchDown 取消计时）
+            EnsureTempExitTimer();
+            _tempMultiFingerExitTimer!.Stop();
+            _tempMultiFingerExitTimer.Start();
+        }
         // 抬笔丢失兜底：所有手指已抬起，仍有未收笔会话则按最后一点补收笔（防僵尸湿墨/整笔丢失）。
         // 与手势抑制无关，始终执行；延迟到 Background，等原生笔画与抬笔处理先完成。
         foreach (var pageCanvas in _pageInkCanvases)
         {
             if (pageCanvas is not PageInkCanvas pc)
                 continue;
+            pc.TraceStore.TryTake(out _);   // 全抬：清残留采集点（抬笔丢失时 _deviceId 残留会阻止后续落笔记录）
             pc.Dispatcher.BeginInvoke(
                 DispatcherPriority.Background,
                 new Action(() =>
@@ -1431,11 +1406,9 @@ public partial class MainWindow : Window
         finally
         {
             _currentCommitType = prev;
-            // 基线与保留标记暂不清：手势恢复后仍可能有 WPF 晚到的原生提交，
-            // 由 PageInkCanvas_StrokeCollected 的"手势结束窗口"按保留/丢弃规则处理，下一次主输入按下时统一清。
+            // 基线暂不清：手势恢复后仍可能有 WPF 晚到的原生提交，
+            // 由 PageInkCanvas_StrokeCollected 的"手势结束窗口"按丢弃规则处理，下一次主输入按下时统一清。
         }
-
-        _pdfGestureKeepStroke = false;
 
         foreach (var (canvas, binding) in _suppressedEditingBindings)
             BindingOperations.SetBinding(canvas, InkCanvas.EditingModeProperty, binding);   // 接回绑定即自动求值回当前工具
@@ -1451,6 +1424,147 @@ public partial class MainWindow : Window
         }
         _pdfGestureKeepErase = false;
         _gestureEndedCommitWindow = true;   // 打开晚到提交窗口：下一次主输入按下（或鼠标按下）时关闭
+    }
+
+    /// <summary>进入临时多指书写模式（第一指已写满 100ms 后第二指落下触发）：全局临时打开多指书写（不改用户设置开关），
+    /// 各指由时间笔锋叠加层自绘并自提交；第一指不断笔——已有会话继续画，未武装无会话时用 TraceStore 采集点接管，
+    /// 其余当前按下的手指补建会话（落点单点起步）。全部抬手后 1s 切回手势模式。</summary>
+    private void EnterTempMultiFingerMode()
+    {
+        if (_pdfTempMultiFinger)
+            return;
+        _pdfTempMultiFinger = true;
+        _tempMultiFingerExitTimer?.Stop();
+
+        var activeIds = new List<int>(_pdfActiveTouchIds.Keys);
+        foreach (var canvas in _pageInkCanvases)
+        {
+            if (canvas is not PageInkCanvas pc)
+                continue;
+            int strokesBefore = canvas.Strokes.Count;
+            pc.Controller.SelfDrawAllDevices = true;   // false→true 不中断已有会话
+
+            // 第一指（正在书写的页）：未武装无会话 → 用采集点接管，叠加层无缝续画同一笔
+            int traceId = pc.TraceStore.ActiveDeviceId;
+            if (traceId != -1 && !pc.Controller.HasSession(traceId))
+            {
+                int tabletId = pc.TraceStore.ActiveTabletDeviceId;
+                if (pc.TraceStore.TryTake(out var keptPoints) && keptPoints.Count > 0)
+                {
+                    pc.Controller.BeginStroke(traceId, tabletId);
+                    pc.Controller.AppendSamples(traceId, new StylusPointCollection(keptPoints));
+                }
+            }
+            // 其余当前按下的手指（含触发切换的第二指）：落在本页且无会话 → 落点单点建会话
+            foreach (var pair in _pdfActiveTouchIds)
+            {
+                int id = pair.Key;
+                if (pc.Controller.HasSession(id))
+                    continue;
+                TouchDevice device = pair.Value;
+                if (!IsPointInsideCanvas(canvas, device))
+                    continue;
+                Point p = device.GetTouchPoint(canvas).Position;
+                int tabletId = 0;   // TouchDevice 无 TabletDevice 属性：自绘路径不依赖平板类型
+                pc.Controller.BeginStroke(id, tabletId);
+                pc.Controller.AppendSamples(id, new StylusPointCollection(new[] { new StylusPoint(p.X, p.Y, 0.5f) }));
+            }
+
+            bool selfDrawReady = false;
+            foreach (int id in activeIds)
+                if (pc.Controller.HasSession(id))
+                {
+                    selfDrawReady = true;
+                    break;
+                }
+            // 摘绑 EditingMode 置 None（原生命中管线关闭，改由叠加层自绘）
+            ApplySelfDrawEditingMode(pc, true);
+            // 切 None 时 WPF 提交的原生干墨与自绘重复 → 删掉（无自绘会话时保留，避免丢墨）
+            if (selfDrawReady)
+                RemoveNewStrokes(canvas, strokesBefore);
+        }
+        _touchGesture = TouchGestureKind.Undecided;
+        _pdfPanAllowed = false;
+    }
+
+    /// <summary>退出临时多指书写模式（全部抬手满 1s / 工具切换 / 切文档）：恢复用户多指书写设置与 EditingMode 绑定，
+    /// 手势门随之恢复。</summary>
+    private void ExitTempMultiFingerMode()
+    {
+        _tempMultiFingerExitTimer?.Stop();
+        if (!_pdfTempMultiFinger)
+            return;
+        _pdfTempMultiFinger = false;
+        _touchGesture = TouchGestureKind.Undecided;
+        _pdfPanAllowed = false;
+        RefreshTimePressureArmed();   // SelfDrawAllDevices→false（AbortStroke 清残留）+ 接回 EditingMode 绑定
+    }
+
+    /// <summary>1s 切回手势定时器（懒创建）：到期时仍无手指按下才退出；期间又落指则不退出，等下次全部抬手重新计时。</summary>
+    private void EnsureTempExitTimer()
+    {
+        if (_tempMultiFingerExitTimer != null)
+            return;
+        _tempMultiFingerExitTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(TempMultiFingerExitDelayMs) };
+        _tempMultiFingerExitTimer.Tick += (_, _) =>
+        {
+            _tempMultiFingerExitTimer!.Stop();
+            if (_pdfActiveTouchIds.Count == 0)
+                ExitTempMultiFingerMode();
+        };
+    }
+
+    /// <summary>当前触点落在该页且本应被时间笔锋采集（武装/自绘）但控制器无会话（如落笔时主设备被残留登记占用而错过采集）：
+    /// 用 TraceStore 采集点或当前落点补建会话，让湿墨恢复。正常路径已有会话时直接跳过。</summary>
+    private void AdoptCurrentTouchSessionIfNeeded(PageInkCanvas pc, TouchDevice device)
+    {
+        if (!(pc.Controller.CollectArmed || pc.Controller.ShieldArmed || pc.Controller.SelfDrawAllDevices))
+            return;
+        if (pc.Controller.HasSession(device.Id))
+            return;
+        if (!IsPointInsideCanvas(pc, device))
+            return;
+        int traceId = pc.TraceStore.ActiveDeviceId;
+        if (traceId == device.Id && pc.TraceStore.HasPending)
+        {
+            int tabletId = pc.TraceStore.ActiveTabletDeviceId;
+            if (pc.TraceStore.TryTake(out var points) && points.Count > 0)
+            {
+                pc.Controller.BeginStroke(traceId, tabletId);
+                pc.Controller.AppendSamples(traceId, new StylusPointCollection(points));
+                return;
+            }
+        }
+        Point p = device.GetTouchPoint(pc).Position;
+        pc.Controller.BeginStroke(device.Id, 0);   // TouchDevice 无 TabletDevice 属性：自绘路径不依赖平板类型
+        pc.Controller.AppendSamples(device.Id, new StylusPointCollection(new[] { new StylusPoint(p.X, p.Y, 0.5f) }));
+    }
+
+    /// <summary>触点在页面画布范围内（页面坐标）。</summary>
+    private static bool IsPointInsideCanvas(InkCanvas canvas, TouchDevice device)
+    {
+        Point p = device.GetTouchPoint(canvas).Position;
+        return p.X >= 0 && p.Y >= 0 && p.X <= canvas.ActualWidth && p.Y <= canvas.ActualHeight;
+    }
+
+    /// <summary>用 CodeInput 门移除画布自 strokesBefore 起新增的笔画（不进撤销历史；笔画级簿记随事件正常回收）。</summary>
+    private void RemoveNewStrokes(InkCanvas canvas, int strokesBefore)
+    {
+        if (canvas.Strokes.Count <= strokesBefore)
+            return;
+        var extra = new StrokeCollection();
+        for (int i = strokesBefore; i < canvas.Strokes.Count; i++)
+            extra.Add(canvas.Strokes[i]);
+        var savedCommitType = _currentCommitType;
+        _currentCommitType = CommitReason.CodeInput;
+        try
+        {
+            canvas.Strokes.Remove(extra);
+        }
+        finally
+        {
+            _currentCommitType = savedCommitType;
+        }
     }
 
     /// <summary>Ctrl + 滚轮缩放：以鼠标指针位置为锚点，同步布局后补偿偏移，避免异步补偿造成的闪烁。</summary>
@@ -1703,6 +1817,7 @@ public partial class MainWindow : Window
         {
             if (pageCanvas.Controller.Overlay.Parent is null && inkCanvas.Parent is Panel host)
                 host.Children.Add(pageCanvas.Controller.Overlay);
+            pageCanvas.Controller.AttachOverlay();   // 幂等：挂渲染宿主（独立渲染线程 / 失败回退 UI 线程）
             // 自绘笔画提交（多指副设备 / 硬笔屏蔽模式）：Loaded 可能多次触发，先退后挂防重复订阅
             if (_selfDrawHandlers.Remove(pageCanvas, out var oldHandler))
                 pageCanvas.Controller.StrokeReady -= oldHandler;
@@ -1747,12 +1862,12 @@ public partial class MainWindow : Window
     }
 
     /// <summary>停顿强制识别触发门（PDF 宿主）：画笔工具、非荧光笔、非形状模式、内建墨迹模式。
-    /// 多指书写开启时停用（对齐画板多触摸模式：断笔切 EditingMode 会丢多指湿墨）。</summary>
+    /// 多指书写（含运行时临时多指书写）时停用（对齐画板多触摸模式：断笔切 EditingMode 会丢多指湿墨）。</summary>
     private bool CanPauseTriggerPdf(InkCanvas canvas)
         => _viewModel.InkTool.ActiveTool == InkToolMode.Pen
            && !_viewModel.InkTool.DrawingAttributes.IsHighlighter
            && _viewModel.InkTool.ShapeDrawMode == 0
-           && !_viewModel.InkTool.IsMultiFingerInk
+           && !(_viewModel.InkTool.IsMultiFingerInk || _pdfTempMultiFinger)
            && canvas.EditingMode == InkCanvasEditingMode.Ink;
 
     /// <summary>停顿强制识别·试识别（PDF 宿主）：用在绘点集构建的临时笔画（不入画布）先判定，
@@ -1846,6 +1961,7 @@ public partial class MainWindow : Window
         if (_selfDrawHandlers.Remove(pageCanvas, out var selfDrawHandler))
             pageCanvas.Controller.StrokeReady -= selfDrawHandler;
         _selfDrawBindings.Remove(pageCanvas);   // 多指书写摘下的原绑定随画布释放，防字典持有已卸载页
+        pageCanvas.Controller.DetachOverlay();   // 先释放渲染线程 VisualTarget/视觉层，再移除 Overlay
         if (pageCanvas.Controller.Overlay.Parent is Panel host)
             host.Children.Remove(pageCanvas.Controller.Overlay);
         // 手掌擦除：画布卸载即解除订阅；结束该画布上的全部手掌擦除设备（含 EditingMode 绑定还原）
@@ -1937,11 +2053,14 @@ public partial class MainWindow : Window
         pageCanvas.Controller.SelfDrawAllDevices = multiFinger;
         ApplySelfDrawEditingMode(pageCanvas, multiFinger);
         pageCanvas.DefaultDrawingAttributes.IgnorePressure = ignorePressure;   // 各页共享 VM DA 实例，幂等直改（对齐 ApplyEraserShapeForMode 写法）
+        // 同步湿墨渲染配置/DA 快照：直接传 VM 的最新 DA（换色时页面绑定可能晚于本通知更新，读画布会拿到旧颜色）
+        pageCanvas.Controller.SyncWetAttributes(_viewModel.InkTool.DrawingAttributes);
     }
 
-    /// <summary>多指书写全自绘生效条件（与 ApplyInkArmingTo 共用，必须同源）：画笔工具 + 非形状手绘。</summary>
+    /// <summary>多指书写全自绘生效条件（与 ApplyInkArmingTo 共用，必须同源）：画笔工具 + 非形状手绘；
+    /// 含运行时临时多指书写模式（不改用户设置开关）。</summary>
     private bool IsMultiFingerSelfDraw
-        => _viewModel.InkTool.IsMultiFingerInk
+        => (_viewModel.InkTool.IsMultiFingerInk || _pdfTempMultiFinger)
            && _viewModel.InkTool.ActiveTool == InkToolMode.Pen
            && _viewModel.InkTool.ShapeDrawMode == 0;
 
@@ -1993,12 +2112,6 @@ public partial class MainWindow : Window
 
     private void UpdateEraserShapes()
         => ApplyEraserShapeForMode(_viewModel.InkTool.IsStrokeEraser);
-
-    // 暂停触摸透明光标接管（TouchCursorHider）：先恢复默认光标，待问题修复后取消注释。
-    // 触摸兜底：某些设备触摸不提升为鼠标消息，按下即接管光标（保留判定在 TouchCursorHider 内）。
-    // 与 WM_MOUSEMOVE 判别互补，避免这类设备触摸时残留系统触摸指针。
-    //private void GlobalPreviewTouchDown_HideCursor(object? sender, TouchEventArgs e)
-    //    => _touchCursorHider?.OnTouchInput();
 
     /// <summary>更新页面画布光标（消除"小一圈"）：WPF 内置光标不乘祖先的整层 ScaleTransform
     /// （dotnet/wpf EditBehavior.GetElementTransformMatrix 只读 InkCanvas 自身变换），DisplayScale≠1 时
@@ -2134,12 +2247,12 @@ public partial class MainWindow : Window
         _pdfTouchSetChanged = false;
         _pendingInkRestore = false;
         _inkGestureSuppressed = false;
-        _pdfGestureKeepStroke = false;
         _pdfGestureKeepErase = false;
+        _pdfTempMultiFinger = false;
+        _tempMultiFingerExitTimer?.Stop();
         _suppressedStrokeBase.Clear();
         _suppressedEditingBindings.Clear();
         _suppressedEditingModes.Clear();
-        _gestureKeepPending.Clear();
         _gestureEndedCommitWindow = false;
         _eraseBatchSerial = 0;
         _gestureEraseBaseSerial = 0;
@@ -2166,29 +2279,18 @@ public partial class MainWindow : Window
         try
         {
             // 双指手势抑制期间（以及手势刚恢复后的晚到提交窗口）：原生管线偶尔仍会把被中断的笔画提交出来
-            // → 整笔移除（CodeInput 门，不写撤销历史）。自绘笔画不在此列。停墨保留模式下这一笔改为保住
-            // （不 return，继续走下方正常收笔处理）。窗口内不会有合法新笔：任何新手输入都会先 CloseGestureCommitWindow。
+            // → 整笔移除（CodeInput 门，不写撤销历史）。自绘笔画不在此列。
+            // 窗口内不会有合法新笔：任何新手输入都会先 CloseGestureCommitWindow。
             bool lateWindow = !_inkGestureSuppressed && _gestureEndedCommitWindow;
             if ((_inkGestureSuppressed || lateWindow)
                 && !e.Stroke.ContainsPropertyData(TimePressureController.SelfDrawnDeviceGuid)
                 && sender is InkCanvas gestureCanvas && gestureCanvas.Strokes.Contains(e.Stroke))
             {
-                if (_gestureKeepPending.TryGetValue(gestureCanvas, out bool keepPending) && keepPending
-                    && _suppressedStrokeBase.TryGetValue(gestureCanvas, out int keepBase)
-                    && gestureCanvas.Strokes.IndexOf(e.Stroke) == keepBase)
-                {
-                    _gestureKeepPending[gestureCanvas] = false;                          // 保留已消费
-                    _suppressedStrokeBase[gestureCanvas] = gestureCanvas.Strokes.Count;   // 基线抬到该笔之后，恢复时不删
-                    // 落到下方正常收笔处理（笔锋/墨迹纠正/时间笔锋定格/撤销历史照常）
-                }
-                else
-                {
-                    var savedCommitType = _currentCommitType;
-                    _currentCommitType = CommitReason.CodeInput;
-                    try { gestureCanvas.Strokes.Remove(e.Stroke); }
-                    finally { _currentCommitType = savedCommitType; }
-                    return;
-                }
+                var savedCommitType = _currentCommitType;
+                _currentCommitType = CommitReason.CodeInput;
+                try { gestureCanvas.Strokes.Remove(e.Stroke); }
+                finally { _currentCommitType = savedCommitType; }
+                return;
             }
 
             // 荧光笔不参与笔锋（画板以 inkColor>100 判别，批注侧等价判据是 IsHighlighter）
@@ -2622,11 +2724,10 @@ public partial class MainWindow : Window
         }));
     }
 
-    /// <summary>关闭"手势结束后的晚到提交窗口"：新手输入按下时调用，清掉上一手势的基线与保留标记。</summary>
+    /// <summary>关闭"手势结束后的晚到提交窗口"：新手输入按下时调用，清掉上一手势的基线。</summary>
     private void CloseGestureCommitWindow()
     {
         _gestureEndedCommitWindow = false;
-        _gestureKeepPending.Clear();
         _suppressedStrokeBase.Clear();
     }
 
@@ -2935,7 +3036,7 @@ public partial class MainWindow : Window
             ["pdf_hl_color"] = s.HighlighterColor.ToString(CultureInfo.InvariantCulture),
             ["pdf_hl_width"] = s.HighlighterWidth.ToString(CultureInfo.InvariantCulture),
             ["pdf_ink_alpha"] = s.InkAlpha.ToString(CultureInfo.InvariantCulture),
-            ["pdf_palette_light"] = s.UseLightThemeColor ? "1" : "0",
+            ["pdf_pen_custom_color"] = s.CustomPenColor,
             ["pdf_multi_finger"] = s.IsMultiFingerInkEnabled ? "1" : "0",
             ["pdf_eraser_size"] = s.EraserSizeSetting.ToString(CultureInfo.InvariantCulture),
             ["pdf_eraser_bystroke"] = s.EraserModeByStrokeSetting ? "1" : "0",
@@ -2949,6 +3050,7 @@ public partial class MainWindow : Window
             ["board_hl_width"] = bs.Canvas.HighlighterWidth.ToString(CultureInfo.InvariantCulture),
             ["board_ink_width"] = bs.Canvas.InkWidth.ToString(CultureInfo.InvariantCulture),
             ["board_ink_alpha"] = bs.Canvas.InkAlpha.ToString(CultureInfo.InvariantCulture),
+            ["board_custom_color"] = bs.Canvas.CustomPenColor,
             ["board_gesture_multi"] = bs.Gesture.IsEnableMultiTouchMode ? "1" : "0",
             ["board_gesture_zoom"] = bs.Gesture.IsEnableTwoFingerZoom ? "1" : "0",
             ["board_gesture_pan"] = bs.Gesture.IsEnableTwoFingerTranslate ? "1" : "0",
@@ -3031,6 +3133,7 @@ public partial class MainWindow : Window
         {
             App.Log("Update.ExitInstall", ex);
         }
+        InkRenderThread.Shutdown();   // 关闭独立湿墨渲染线程（异步，不阻塞退出）
         _viewModel.Dispose();
         base.OnClosed(e);
     }

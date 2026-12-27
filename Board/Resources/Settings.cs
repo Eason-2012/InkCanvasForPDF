@@ -70,13 +70,15 @@ namespace InkCanvasForPDF.Board
         [JsonIgnore]
         public int LastPenKind { get; set; } = 0; // 上次启用的画笔类型：0=硬笔（关压感） 1=软笔（开压感） 2=荧光笔
         [JsonIgnore]
-        public int PenColor { get; set; } = 5; // 画笔共用记忆色索引（硬笔/软笔共用，0~8；进画板恢复记忆色，仅非法/与画布同色时黑白兜底）
+        public int PenColor { get; set; } = 5; // 画笔共用记忆色索引（硬笔/软笔共用，0~11 固定色 + 12 自定义；进画板恢复记忆色，仅非法/与画布同色时黑白兜底）
         [JsonIgnore]
         public double PenWidth { get; set; } = 2.5; // 画笔共用记忆粗细（语义同 InkWidth = 滑块值一半 → 默认滑块 5）
         [JsonIgnore]
-        public int HighlighterColor { get; set; } = 103; // 荧光笔记忆色索引（101~106）
+        public int HighlighterColor { get; set; } = 4; // 荧光笔记忆色索引（0~11 固定色 + 12 自定义；默认 4=黄）
         [JsonIgnore]
         public double HighlighterWidth { get; set; } = 2.5; // 荧光笔记忆粗细（= 滑块值一半 → 默认滑块 5）
+        [JsonIgnore]
+        public string CustomPenColor { get; set; } = "#C72EC7"; // 自定义墨迹色（#RRGGBB，对应色号 12；随 view_state 按 PDF 存墨迹库）
     }
 
     public class Gesture

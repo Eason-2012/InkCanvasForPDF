@@ -20,17 +20,6 @@
     "LicenseUrl": "https://github.com/SteveTheKiller/KillerPDF?tab=GPL-3.0-1-ov-file"
   },
   {
-    "PackageId": "Carrot.UI.ColorPicker",
-    "PackageVersion": "0.2.1",
-    "PackageProjectUrl": "https://github.com/mcxiaoke/Carrot.UI",
-    "Copyright": "Copyright \u00A9 CatCastle 2022",
-    "Authors": "CatCastle",
-    "Description": "Carrot UI Color Picker",
-    "License": "Apache-2.0",
-    "LicenseUrl": "https://licenses.nuget.org/Apache-2.0",
-    "LicenseInformationOrigin": 0
-  },
-  {
     "PackageId": "Docnet.Core",
     "PackageVersion": "2.6.0",
     "PackageProjectUrl": "https://github.com/GowenGit/docnet",

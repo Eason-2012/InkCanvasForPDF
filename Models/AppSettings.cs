@@ -127,7 +127,7 @@ public class AppSettings
     [JsonPropertyName("inkWidth")]
     public double InkWidth { get; set; } = 3;
 
-    /// <summary>批注颜色索引：0~8 画笔色，101~106 荧光笔色（默认 1=红）。</summary>
+    /// <summary>批注颜色索引：0~11 固定色，12=自定义色（默认 1=红）。</summary>
     [JsonPropertyName("inkColor")]
     public int InkColor { get; set; } = 1;
 
@@ -135,9 +135,9 @@ public class AppSettings
     [JsonIgnore]
     public int InkAlpha { get; set; } = 120;
 
-    /// <summary>调色盘主题：true=亮系，false=暗系（默认暗系）。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
+    /// <summary>自定义墨迹色（#RRGGBB，对应色号 12）。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
     [JsonIgnore]
-    public bool UseLightThemeColor { get; set; } = false;
+    public string CustomPenColor { get; set; } = "#C72EC7";
 
     /// <summary>颜色主题：0=浅色，1=深色，2=跟随系统（抄 ICA Settings.Appearance.Theme；默认跟随系统）。</summary>
     [JsonPropertyName("theme")]
@@ -150,6 +150,14 @@ public class AppSettings
     /// <summary>应用强调色（hex，如 #005FB0；作用于 iNKORE 控件选中态/开关/滑块）。</summary>
     [JsonPropertyName("accentColor")]
     public string AccentColor { get; set; } = "#005FB0";
+
+    /// <summary>最近选择的强调色（hex，最多 8 个，最新在前）。</summary>
+    [JsonPropertyName("recentAccentColors")]
+    public List<string> RecentAccentColors { get; set; } = new();
+
+    /// <summary>最近选择的墨迹自定义色（hex，最多 8 个，最新在前）。</summary>
+    [JsonPropertyName("recentInkColors")]
+    public List<string> RecentInkColors { get; set; } = new();
 
     /// <summary>PDF 墨迹栏缩放（0.5~1.5，应用到 ViewboxFloatingBarScaleTransform）。</summary>
     [JsonPropertyName("viewboxFloatingBarScale")]
@@ -205,17 +213,13 @@ public class AppSettings
     [JsonPropertyName("defaultPdfHighlighterAlpha")]
     public int DefaultPdfHighlighterAlpha { get; set; } = 120;
 
-    /// <summary>默认画笔颜色索引（0~8，除黑白外按调色盘主题取色；默认 1=红）。</summary>
+    /// <summary>默认画笔颜色索引（0~11 固定色；默认 1=红）。</summary>
     [JsonPropertyName("defaultPdfPenColor")]
     public int DefaultPdfPenColor { get; set; } = 1;
 
-    /// <summary>默认调色盘主题：true=亮系（下拉框「浅色」档），false=暗系（「深色」档）；默认暗系。</summary>
-    [JsonPropertyName("defaultPdfColorLightTheme")]
-    public bool DefaultPdfColorLightTheme { get; set; } = false;
-
-    /// <summary>默认荧光笔颜色索引（101~106，默认 103=黄）。</summary>
+    /// <summary>默认荧光笔颜色索引（0~11 固定色；默认 4=黄）。旧配置 101~106 载入时自动转换。</summary>
     [JsonPropertyName("defaultPdfHighlighterColor")]
-    public int DefaultPdfHighlighterColor { get; set; } = 103;
+    public int DefaultPdfHighlighterColor { get; set; } = 4;
 
     /// <summary>默认多指书写（默认关闭）。</summary>
     [JsonPropertyName("defaultPdfMultiFinger")]

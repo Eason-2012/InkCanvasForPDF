@@ -181,48 +181,57 @@ public sealed class InkToolViewModel : ViewModelBase
 
     // ══════════ 墨迹选项（抄 Ink-Canvas MW_PenColors / MW_Settings，无 Settings 持久化）══════════
 
-    // 画笔色-亮系（抄 ICA inkColorLightThemeMapping：0黑 1红 2绿 3蓝 4黄 5白 6粉 7青 8橙）
-    public static readonly Dictionary<int, Color> PenLightColorMap = new()
+    // 画笔固定色表（硬笔/软笔/荧光笔共用；12=自定义，颜色取 CustomPenColor）
+    // 7=青仅保留色号映射用于兼容旧文档记忆值，不出现在色板中
+    public static readonly Dictionary<int, Color> PenColorMap = new()
     {
         [0] = Colors.Black,                       // 黑
-        [1] = Color.FromRgb(255, 18, 0),          // 红
-        [2] = Color.FromRgb(102, 213, 82),        // 绿
-        [3] = Color.FromRgb(21, 167, 212),        // 蓝
-        [4] = Color.FromRgb(250, 204, 21),        // 黄
+        [1] = Color.FromRgb(255, 16, 0),          // 红 #FF1000
+        [2] = Color.FromRgb(0, 123, 4),           // 深绿 #007B04
+        [3] = Color.FromRgb(21, 167, 212),        // 浅蓝 #15A7D4
+        [4] = Color.FromRgb(255, 197, 16),        // 黄 #FFC510
         [5] = Colors.White,                       // 白
-        [6] = Color.FromRgb(250, 97, 174),        // 粉（昌平线标志色）
-        [7] = Color.FromRgb(53, 189, 189),        // 青（17号线标志色）
-        [8] = Color.FromRgb(249, 115, 22)         // 橙
+        [6] = Color.FromRgb(250, 97, 174),        // 粉 #FA61AE
+        [7] = Color.FromRgb(13, 148, 136),        // 青 #0D9488（仅兼容旧色号，不显示）
+        [8] = Color.FromRgb(249, 115, 22),        // 橙 #F97316
+        [9] = Color.FromRgb(0, 78, 167),          // 深蓝 #004EA7
+        [10] = Color.FromRgb(162, 32, 143),       // 紫 #A2208F
+        [11] = Color.FromRgb(0, 215, 7)           // 浅绿 #00D707
     };
 
-    // 画笔色-暗系（抄 ICA inkColorDarkThemeMapping）
-    public static readonly Dictionary<int, Color> PenDarkColorMap = new()
+    /// <summary>自定义色专用色号（颜色取 CustomPenColor，不查表）。</summary>
+    public const int CustomColorIndex = 12;
+
+    /// <summary>旧荧光笔色号 101~106 → 新色号（旧文档菜单记忆兼容）。</summary>
+    public static int NormalizeLegacyHighlighterColor(int color) => color switch
     {
-        [0] = Colors.Black,                       // 黑
-        [1] = Color.FromRgb(220, 38, 38),         // 红
-        [2] = Color.FromRgb(48, 108, 1),          // 绿
-        [3] = Color.FromRgb(0, 96, 152),          // 蓝（2号线标志色）
-        [4] = Color.FromRgb(234, 179, 8),         // 黄
-        [5] = Colors.White,                       // 白
-        [6] = Color.FromRgb(166, 35, 140),        // 粉(紫)（5号线标志色）
-        [7] = Color.FromRgb(20, 161, 168),        // 青（4号线标志色）
-        [8] = Color.FromRgb(234, 88, 12)          // 橙
+        101 => 1,   // 红
+        102 => 8,   // 橙
+        103 => 4,   // 黄
+        104 => 7,   // 青
+        105 => 3,   // 蓝
+        106 => 6,   // 粉
+        _ => color
     };
 
-    // 荧光笔色（固定亮系色，不随软/硬笔亮暗切换；紫位用亮系粉顶替）
-    private static readonly Dictionary<int, Color> HighlighterColorMap = new()
-    {
-        [101] = Color.FromRgb(255, 18, 0),      // 红（亮系红）
-        [102] = Color.FromRgb(249, 115, 22),    // 橙（亮系橙）
-        [103] = Color.FromRgb(250, 204, 21),    // 黄（亮系黄）
-        [104] = Color.FromRgb(53, 189, 189),    // 青（亮系青，17号线标志色）
-        [105] = Color.FromRgb(21, 167, 212),    // 蓝（亮系蓝）
-        [106] = Color.FromRgb(250, 97, 174)     // 粉（顶替紫位，昌平线标志色）
-    };
+    /// <summary>色号是否合法（0~11 查表 / 12 自定义）。</summary>
+    public static bool IsValidColorIndex(int color)
+        => color == CustomColorIndex || PenColorMap.ContainsKey(color);
 
-    private int _inkColor = 1;   // 默认红（对齐 ICA inkColor 默认）
+    private Color _customPenColor = Color.FromRgb(199, 46, 199);   // 默认粉 #C72EC7
 
-    /// <summary>当前墨迹颜色索引：0~8 画笔色，101~106 荧光笔色。</summary>
+    /// <summary>自定义颜色（光谱圆选中的颜色，硬笔/软笔/荧光笔共用）。</summary>
+    public Color CustomPenColor => _customPenColor;
+
+    /// <summary>当前实际绘制颜色（自定义色号返回 CustomPenColor）。</summary>
+    public Color CurrentInkColor
+        => InkColor == CustomColorIndex
+            ? _customPenColor
+            : PenColorMap.TryGetValue(InkColor, out var c) ? c : Colors.Black;
+
+    private int _inkColor = 1;   // 默认红
+
+    /// <summary>当前墨迹颜色索引：0~11 固定色，12=自定义色。</summary>
     public int InkColor
     {
         get => _inkColor;
@@ -264,11 +273,11 @@ public sealed class InkToolViewModel : ViewModelBase
             case InkPenType.Hard:
             case InkPenType.Soft:
                 InkWidth = Math.Clamp(_penWidth, 1, 30);
-                SetInkColor(PenLightColorMap.ContainsKey(_penColor) ? _penColor : 1);
+                SetInkColor(IsValidColorIndex(_penColor) ? _penColor : 1);
                 break;
             case InkPenType.Highlighter:
                 InkWidth = Math.Clamp(_highlighterWidth, 1, 30);
-                SetInkColor(HighlighterColorMap.ContainsKey(_highlighterColor) ? _highlighterColor : 103);
+                SetInkColor(IsValidColorIndex(_highlighterColor) ? _highlighterColor : 4);
                 break;
         }
         ApplyCurrentColor();
@@ -277,10 +286,13 @@ public sealed class InkToolViewModel : ViewModelBase
     /// <summary>启动恢复：把持久化设置装入各类型存储，并按记忆的页签类型装入活动值（替代逐项恢复）。</summary>
     public void LoadFromSettings(AppSettings s)
     {
-        _penColor = PenLightColorMap.ContainsKey(s.PenColor) ? s.PenColor : 1;
+        _penColor = IsValidColorIndex(s.PenColor) ? s.PenColor : 1;
         _penWidth = Math.Clamp(s.PenWidth, 1, 30);
-        _highlighterColor = HighlighterColorMap.ContainsKey(s.HighlighterColor) ? s.HighlighterColor : 103;
+        _highlighterColor = NormalizeLegacyHighlighterColor(s.HighlighterColor);
+        if (!IsValidColorIndex(_highlighterColor))
+            _highlighterColor = 4;
         _highlighterWidth = Math.Clamp(s.HighlighterWidth, 1, 30);
+        SetCustomPenColorHex(s.CustomPenColor);
         InkAlpha = (byte)Math.Clamp(s.InkAlpha, 20, 240);
         InkStyle = Math.Clamp(s.InkStyle, 0, 3);   // 笔锋全局共享
         IsInkToShapeEnabled = s.IsInkToShapeEnabled;   // 墨迹纠正全局共享
@@ -326,7 +338,7 @@ public sealed class InkToolViewModel : ViewModelBase
         {
             if (!SetField(ref _inkAlpha, value))
                 return;
-            if (InkColor > 100)
+            if (InkType == InkPenType.Highlighter)
                 ApplyCurrentColor();
         }
     }
@@ -376,19 +388,6 @@ public sealed class InkToolViewModel : ViewModelBase
         set { if (SetField(ref _highlighterInkStyleEnabled, value)) ApplyCurrentColor(); }
     }
 
-    private bool _isUselightThemeColor = false;
-
-    /// <summary>调色盘主题：true=亮系，false=暗系（切换时重算当前墨迹色；色块背景由 InkToolBar 重绘）。</summary>
-    public bool IsUselightThemeColor
-    {
-        get => _isUselightThemeColor;
-        set
-        {
-            if (SetField(ref _isUselightThemeColor, value))
-                ApplyCurrentColor();
-        }
-    }
-
     /// <summary>毛笔样式笔尖压扁系数 / 旋转角：StylusTipTransform 构造与 UpdateInkCursor 笔尖光标共用（两处必须一致）。</summary>
     public const double BrushTipSquash = 0.6;
     public const double BrushTipAngleDeg = -52.5;
@@ -402,9 +401,9 @@ public sealed class InkToolViewModel : ViewModelBase
         double scale = DisplayScale;
         var da = DrawingAttributes.Clone();
         da.FitToCurve = FitToCurve;
-        if (InkColor > 100)
+        if (InkType == InkPenType.Highlighter)
         {
-            var c = HighlighterColorMap[InkColor];
+            var c = CurrentInkColor;
             da.Color = Color.FromArgb(InkAlpha, c.R, c.G, c.B);
             da.IsHighlighter = true;
             da.IgnorePressure = true;   // 荧光笔屏蔽压感（等粗绘制）
@@ -423,7 +422,7 @@ public sealed class InkToolViewModel : ViewModelBase
         }
         else
         {
-            da.Color = (IsUselightThemeColor ? PenLightColorMap : PenDarkColorMap)[InkColor];
+            da.Color = CurrentInkColor;
             da.IsHighlighter = false;
             da.IgnorePressure = false;  // Clone 会带走上一次荧光笔的值，复位为 WPF 默认（跟随压感）
             da.StylusTip = StylusTip.Ellipse;   // 复位为 WPF 默认圆点笔尖
@@ -442,10 +441,10 @@ public sealed class InkToolViewModel : ViewModelBase
         DrawingAttributes = da;
     }
 
-    /// <summary>切换墨迹颜色（0~8 画笔色 / 101~106 荧光笔色），并按当前墨迹类型写入对应记忆存储。</summary>
+    /// <summary>切换墨迹颜色（0~11 固定色 / 12 自定义色），并按当前墨迹类型写入对应记忆存储。</summary>
     public void SetInkColor(int inkColor)
     {
-        if (!PenLightColorMap.ContainsKey(inkColor) && !HighlighterColorMap.ContainsKey(inkColor))
+        if (!IsValidColorIndex(inkColor))
             return;
         switch (InkType)
         {
@@ -455,6 +454,29 @@ public sealed class InkToolViewModel : ViewModelBase
         }
         InkColor = inkColor;
         ApplyCurrentColor();
+    }
+
+    /// <summary>设置自定义颜色并切到自定义色号（光谱圆取色后调用）。</summary>
+    public void SetCustomInkColor(Color color)
+    {
+        _customPenColor = color;
+        SetInkColor(CustomColorIndex);
+    }
+
+    /// <summary>从 #RRGGBB 字符串装入自定义颜色（非法值保持原色）。</summary>
+    private void SetCustomPenColorHex(string? hex)
+    {
+        if (string.IsNullOrWhiteSpace(hex))
+            return;
+        try
+        {
+            if (ColorConverter.ConvertFromString(hex) is Color c)
+                _customPenColor = Color.FromRgb(c.R, c.G, c.B);
+        }
+        catch
+        {
+            // 非法颜色字符串：保留默认粉
+        }
     }
 
     // ══════════ 工具切换命令 ══════════

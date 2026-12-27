@@ -34,8 +34,8 @@ namespace InkCanvasForPDF.Board
                     return;
                 }
 
-                if (inkColor > 100)
-                { // 荧光笔功能（画板以 inkColor>100 判别）不参与笔锋
+                if (boardInkType == 2)
+                { // 荧光笔功能（画板以 boardInkType==2 判别）不参与笔锋
                     return;
                 }
 

@@ -328,17 +328,16 @@ public partial class MainWindow
     private void BtnColorRed_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(1);
     private void BtnColorOrange_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(8);
     private void BtnColorYellow_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(4);
-    private void BtnColorGreen_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(2);
-    private void BtnColorTeal_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(7);
-    private void BtnColorBlue_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(3);
+    private void BtnColorGreen_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(11);
+    private void BtnColorBlue_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(9);
     private void BtnColorPink_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(6);
+    private void BtnColorPurple_Click(object sender, RoutedEventArgs e) => ApplyColorToSelectedStrokes(10);
 
     /// <summary>改选中笔画颜色（ICA ColorSwitchCheck L54-65 选区分支）：只改 Color，不退出选择模式。</summary>
     private void ApplyColorToSelectedStrokes(int colorIndex)
     {
         if (_selectionInkCanvas == null) return;
-        var map = _viewModel.InkTool.IsUselightThemeColor ? InkToolViewModel.PenLightColorMap : InkToolViewModel.PenDarkColorMap;
-        if (!map.TryGetValue(colorIndex, out var color))
+        if (!InkToolViewModel.PenColorMap.TryGetValue(colorIndex, out var color))
             return;
 
         StrokeCollection strokes = _selectionInkCanvas.GetSelectedStrokes();
@@ -892,7 +891,8 @@ public partial class MainWindow
     /// 值不一致的画布按 CommitPendingPdfStroke 同款"清绑定→赋值→还原绑定"手法处理。</summary>
     private void SyncPageEditingModes()
     {
-        var desired = _viewModel.InkTool.EditingMode;
+        // 多指书写（含运行时临时多指书写）固定 None，由叠加层自绘自提交；不能同步回 Ink 破坏单一收墨管线
+        var desired = IsMultiFingerSelfDraw ? InkCanvasEditingMode.None : _viewModel.InkTool.EditingMode;
         var modeProperty = InkCanvas.EditingModeProperty;
         foreach (var canvas in _pageInkCanvases)
         {

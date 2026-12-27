@@ -4,6 +4,7 @@
              xmlns:ikw="http://schemas.inkore.net/lib/ui/wpf"
              xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
              xmlns:ic="clr-namespace:FluentIcons.Wpf;assembly=FluentIcons.Wpf"
+             xmlns:local="clr-namespace:InkCanvasForPDF.Controls"
              xmlns:system="clr-namespace:System;assembly=mscorlib">
 
     <UserControl.Resources>
@@ -13,7 +14,8 @@
     </UserControl.Resources>
 
     <!-- 根：不透明背景（跟随主题），整页盖住下方 PDF（设置页不再透出内容） -->
-    <Grid Background="{DynamicResource AppBackgroundBrush}">
+    <Grid x:Name="SettingsRootGrid"
+          Background="{DynamicResource AppBackgroundBrush}">
         <ui:NavigationView x:Name="SettingsNav"
                            PaneDisplayMode="Left"
                            IsSettingsVisible="False"
@@ -202,9 +204,9 @@
                                 <ui:SettingsCard.HeaderIcon>
                                     <ic:FluentIcon Icon="Color" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
-                                <Button Content="选取颜色" MinWidth="108" HorizontalAlignment="Right"
+                                <Button x:Name="AccentColorButton" Content="选取颜色" MinWidth="108" HorizontalAlignment="Right"
                                         Style="{DynamicResource {x:Static ui:ThemeKeys.AccentButtonStyleKey}}"
-                                        Click="AccentColorChevron_Click"/>
+                                        Click="AccentColorButton_Click"/>
                             </ui:SettingsCard>
 
                             <ui:SettingsCard Header="颜色主题" IsEnabled="True">
@@ -431,8 +433,7 @@
                                 <ui:SettingsCard.HeaderIcon>
                                     <ic:FluentIcon Icon="Color" IconVariant="Regular" IconSize="Resizable" FontSize="36"/>
                                 </ui:SettingsCard.HeaderIcon>
-                                <ComboBox x:Name="ComboBoxDefaultPdfPenColor"
-                                          MinWidth="130" HorizontalAlignment="Right"
+                                <ComboBox x:Name="ComboBoxDefaultPdfPenColor" MinWidth="130" HorizontalAlignment="Right"
                                           SelectionChanged="ComboBoxDefaultPdfPenColor_SelectionChanged"/>
                             </ui:SettingsCard>
 

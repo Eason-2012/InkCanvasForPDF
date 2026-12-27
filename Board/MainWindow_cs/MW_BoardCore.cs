@@ -113,13 +113,13 @@ namespace InkCanvasForPDF.Board
                                        || inkCanvas.EditingMode == InkCanvasEditingMode.Ink
                                        || _gestureInkFrozen);   // 双指手势停墨保留中：武装保持，湿墨不许被 AbortStroke 清掉
             bool armed = Settings.Canvas.InkStyle == 3
-                         && inkColor <= 100
+                         && boardInkType != 2
                          && inkMode;
             c.SetCollectArmed(armed);
             // 屏蔽模式（0/1 笔锋 + 硬笔）：屏蔽默认湿墨、叠加层等宽自绘（与时间笔锋互斥，依 InkStyle 分流）
             bool shield = Settings.Canvas.InkStyle is 0 or 1
                           && !_pressureEnabled
-                          && inkColor <= 100
+                          && boardInkType != 2
                           && inkMode;
             c.SetShieldArmed(shield);
             // 多触摸模式：全部设备（手指/数位笔/鼠标）交叠加层绘制并在抬笔自提交——画笔模式固定 EditingMode=None，
@@ -127,7 +127,8 @@ namespace InkCanvasForPDF.Board
             c.SelfDrawAllDevices = isInMultiTouchMode && penMode;
             // 等宽：默认（开关关）荧光笔忽略硬件压力，开关开时荧光笔同权吃压；关闭笔锋(2)+硬笔同样走 WPF 渲染层开关（不再抬笔归一）
             inkCanvas.DefaultDrawingAttributes.IgnorePressure =
-                (inkColor > 100 && !_highlighterPressureEnabled) || (Settings.Canvas.InkStyle == 2 && !_pressureEnabled);
+                (boardInkType == 2 && !_highlighterPressureEnabled) || (Settings.Canvas.InkStyle == 2 && !_pressureEnabled);
+            c.SyncWetAttributes();   // 同步湿墨渲染配置/DA 快照（渲染线程不读画布对象）
         }
 
         private void loadPenCanvas()

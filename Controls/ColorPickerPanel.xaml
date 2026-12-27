@@ -1,0 +1,86 @@
+<UserControl x:Class="InkCanvasForPDF.Controls.ColorPickerPanel"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ic="clr-namespace:FluentIcons.Wpf;assembly=FluentIcons.Wpf"
+             xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern">
+    <UserControl.Resources>
+        <!-- 光谱横向色相：红→黄→绿→青→蓝→品→红 -->
+        <LinearGradientBrush x:Key="SpectrumRainbowBrush" StartPoint="0,0" EndPoint="1,0">
+            <GradientStop Color="#FF0000" Offset="0"/>
+            <GradientStop Color="#FFFF00" Offset="0.16667"/>
+            <GradientStop Color="#00FF00" Offset="0.33333"/>
+            <GradientStop Color="#00FFFF" Offset="0.5"/>
+            <GradientStop Color="#0000FF" Offset="0.66667"/>
+            <GradientStop Color="#FF00FF" Offset="0.83333"/>
+            <GradientStop Color="#FF0000" Offset="1"/>
+        </LinearGradientBrush>
+        <!-- 光谱纵向白化：下沿全白 = 饱和度 0 -->
+        <LinearGradientBrush x:Key="SpectrumWhiteBrush" StartPoint="0,0" EndPoint="0,1">
+            <GradientStop Color="#00FFFFFF" Offset="0"/>
+            <GradientStop Color="#FFFFFFFF" Offset="1"/>
+        </LinearGradientBrush>
+    </UserControl.Resources>
+
+    <StackPanel Width="292" Background="Transparent">
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="254"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <!-- 正方形光谱：横轴色相，纵轴饱和度（越往下越白） -->
+            <Grid x:Name="SpectrumSurface" Width="254" Height="254" Cursor="Cross"
+                  MouseLeftButtonDown="SpectrumSurface_MouseLeftButtonDown"
+                  MouseMove="SpectrumSurface_MouseMove"
+                  MouseLeftButtonUp="SpectrumSurface_MouseLeftButtonUp">
+                <Border CornerRadius="8" Background="{StaticResource SpectrumRainbowBrush}"/>
+                <Border CornerRadius="8" Background="{StaticResource SpectrumWhiteBrush}"/>
+                <Canvas>
+                    <!-- 选中圆环：默认白色，选中颜色过白时由代码改为黑色 -->
+                    <Ellipse x:Name="SpectrumKnob" Width="16" Height="16"
+                             Stroke="White" StrokeThickness="2" Fill="Transparent"
+                             IsHitTestVisible="False"/>
+                </Canvas>
+            </Grid>
+            <!-- 右侧竖条 = 当前选中颜色 -->
+            <Border x:Name="ColorPreviewBorder" Grid.Column="1" Margin="8,0,0,0"
+                    CornerRadius="8" BorderThickness="1"
+                    BorderBrush="{DynamicResource CardBorderBrush}"/>
+        </Grid>
+
+        <!-- 明度滑条：黑 → 当前色相/饱和度的最亮色 -->
+        <Canvas x:Name="BrightnessCanvas" Height="20" Margin="0,12,0,0" Cursor="Hand"
+                MouseLeftButtonDown="BrightnessCanvas_MouseLeftButtonDown"
+                MouseMove="BrightnessCanvas_MouseMove"
+                MouseLeftButtonUp="BrightnessCanvas_MouseLeftButtonUp">
+            <Rectangle x:Name="BrightnessRail" Canvas.Top="4" Height="12" RadiusX="6" RadiusY="6"/>
+            <Ellipse x:Name="BrightnessThumb" Width="16" Height="16" Canvas.Top="2"
+                     Fill="{DynamicResource CardBackgroundBrush}"
+                     Stroke="{DynamicResource CardBorderBrush}" StrokeThickness="1"
+                     IsHitTestVisible="False"/>
+        </Canvas>
+
+        <Grid Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="8"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="HexBox" Height="34"
+                     VerticalContentAlignment="Center" MaxLength="7"
+                     LostFocus="HexBox_LostFocus" KeyDown="HexBox_KeyDown"/>
+            <Button x:Name="EyedropperButton" Grid.Column="2" Height="34" MinWidth="76"
+                    Style="{DynamicResource {x:Static ui:ThemeKeys.AccentButtonStyleKey}}"
+                    Click="EyedropperButton_Click">
+                <StackPanel Orientation="Horizontal">
+                    <ic:FluentIcon Icon="Eyedropper" IconVariant="Regular" FontSize="16"
+                                   Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock Text="取色" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+        </Grid>
+
+        <!-- 最近选择的颜色：最多 8 个，圆角色块，当前色显示勾选 -->
+        <StackPanel x:Name="RecentColorsPanel" Orientation="Horizontal"
+                    Margin="0,12,0,0" Visibility="Collapsed"/>
+    </StackPanel>
+</UserControl>

@@ -573,11 +573,25 @@
                                         Height="30"
                                         Padding="0"
                                         Background="{DynamicResource FloatBarBackground}"
+                                        Click="BtnColorPink_Click">
+                                        <Border
+                                            Width="16"
+                                            Height="16"
+                                            Background="#FA61AE"
+                                            BorderBrush="{DynamicResource FloatBarBorderBrush}"
+                                            BorderThickness="1.5"
+                                            CornerRadius="100" />
+                                    </Button>
+                                    <Button
+                                        Width="30"
+                                        Height="30"
+                                        Padding="0"
+                                        Background="{DynamicResource FloatBarBackground}"
                                         Click="BtnColorRed_Click">
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#dc2626"
+                                            Background="#FF1000"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -591,7 +605,7 @@
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#ea580c"
+                                            Background="#F97316"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -605,7 +619,7 @@
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#eab308"
+                                            Background="#FFC510"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -619,21 +633,7 @@
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#16a34a"
-                                            BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                            BorderThickness="1.5"
-                                            CornerRadius="100" />
-                                    </Button>
-                                    <Button
-                                        Width="30"
-                                        Height="30"
-                                        Padding="0"
-                                        Background="{DynamicResource FloatBarBackground}"
-                                        Click="BtnColorTeal_Click">
-                                        <Border
-                                            Width="16"
-                                            Height="16"
-                                            Background="#0d9488"
+                                            Background="#00D707"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -647,7 +647,7 @@
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#2563eb"
+                                            Background="#004EA7"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -657,11 +657,11 @@
                                         Height="30"
                                         Padding="0"
                                         Background="{DynamicResource FloatBarBackground}"
-                                        Click="BtnColorPink_Click">
+                                        Click="BtnColorPurple_Click">
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#c72ec7"
+                                            Background="#A2208F"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -689,6 +689,7 @@
                     x:Name="BlackboardLeftSide"
                     Height="55"
                     Margin="3,0,0,0"
+                    Background="Transparent"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">
@@ -803,6 +804,7 @@
                 <Grid
                     x:Name="BlackboardCenterSide"
                     Height="55"
+                    Background="Transparent"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">
@@ -1163,632 +1165,261 @@
                                     SelectionChanged="BoardPivotInk_SelectionChanged"
                                     Style="{StaticResource TabControlPivotStyle}">
                                     <TabItem Header="硬笔">
-                                        <ikw:SimpleStackPanel Margin="12,2,12,12" Spacing="8">
-                                            <ikw:SimpleStackPanel
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                Orientation="Horizontal"
-                                                Spacing="4">
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="抬笔纠正" />
-                                                <ui:ToggleSwitch
-                                                    x:Name="ToggleSwitchEnableInkToShape"
-                                                    MinWidth="0"
-                                                    IsOn="False"
-                                                    OffContent=""
-                                                    OnContent=""
-                                                    Toggled="ToggleSwitchEnableInkToShape_Toggled" />
-                                                <TextBlock
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="停顿纠正" />
-                                                <ui:ToggleSwitch
-                                                    x:Name="ToggleSwitchEnablePauseInkToShape"
-                                                    MinWidth="0"
-                                                    OffContent=""
-                                                    OnContent=""
-                                                    Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
+                                        <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
+                                            <ikw:SimpleStackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="4">
+                                                <TextBlock FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="抬笔纠正" />
+                                                <ui:ToggleSwitch x:Name="ToggleSwitchEnableInkToShape" MinWidth="0" IsOn="False" OffContent="" OnContent="" Toggled="ToggleSwitchEnableInkToShape_Toggled" />
+                                                <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="停顿纠正" />
+                                                <ui:ToggleSwitch x:Name="ToggleSwitchEnablePauseInkToShape" MinWidth="0" OffContent="" OnContent="" Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
                                             </ikw:SimpleStackPanel>
+                                            <InkCanvas x:Name="BoardPreviewInkHard" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="粗细" />
+                                                <ikw:SimpleStackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="2">
+                                                    <Border x:Name="BoardWidthDot3Hard" Tag="3" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="4" Height="4" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot7Hard" Tag="7" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="7" Height="7" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot10Hard" Tag="10" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot15Hard" Tag="15" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot25Hard" Tag="25" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                </ikw:SimpleStackPanel>
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="粗细" />
-                                                <Slider
-                                                    x:Name="BoardInkWidthSlider"
-                                                    IsMoveToPointEnabled="True"
-                                                    Grid.Column="1"
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    IsSnapToTickEnabled="True"
-                                                    Maximum="30"
-                                                    Minimum="1"
-                                                    TickFrequency="1"
-                                                    TickPlacement="None"
-                                                    ValueChanged="InkWidthSlider_ValueChanged"
-                                                    Value="5" />
-                                                <TextBlock
-                                                    Grid.Column="2"
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="{Binding Value, ElementName=BoardInkWidthSlider, Mode=OneWay}" />
+                                                <Slider x:Name="BoardInkWidthSlider" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" Maximum="30" Minimum="1" TickFrequency="1" TickPlacement="None" ValueChanged="InkWidthSlider_ValueChanged" Value="5" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource FloatBarForeground}" Text="{Binding Value, ElementName=BoardInkWidthSlider, Mode=OneWay}" />
                                             </Grid>
-                                            <Controls:UniformGrid
-                                                HorizontalAlignment="Center"
-                                                Columns="5"
-                                                Rows="2">
-                                                <Border
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="Transparent"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseDown="Border_MouseDown"
-                                                    MouseUp="ColorThemeSwitch_MouseUp">
-                                                    <Grid Margin="5">
-                                                        <ui:FontIcon
-                                                            x:Name="BoardColorThemeSwitchIcon"
-                                                            Width="26"
-                                                            Height="26"
-                                                            VerticalAlignment="Top"
-                                                            FontFamily="{StaticResource FluentIconFontFamily}"
-                                                            Foreground="{DynamicResource FloatBarForeground}"
-                                                            Glyph="&#xe706;" />
-                                                        <TextBlock
-                                                            x:Name="BoardColorThemeSwitchTextBlock"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Bottom"
-                                                            FontSize="13"
-                                                            Foreground="{DynamicResource FloatBarForeground}"
-                                                            Text="亮系" />
+                                            <Controls:UniformGrid Rows="2" Columns="6" HorizontalAlignment="Center">
+                                                <Border x:Name="BoardBorderPenColorBlackHard" Width="48" Height="48" Margin="4" Background="#000000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorBlack_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorBlackHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorWhiteHard" Width="48" Height="48" Margin="4" Background="#FFFFFF" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorWhite_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorWhiteHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorPinkHard" Width="48" Height="48" Margin="4" Background="#FA61AE" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorPink_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorPinkHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorRedHard" Width="48" Height="48" Margin="4" Background="#FF1000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorRed_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorRedHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorOrangeHard" Width="48" Height="48" Margin="4" Background="#F97316" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorOrange_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorOrangeHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorYellowHard" Width="48" Height="48" Margin="4" Background="#FFC510" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorYellow_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorYellowHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorLightGreenHard" Width="48" Height="48" Margin="4" Background="#00D707" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorLightGreen_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorLightGreenHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorGreenHard" Width="48" Height="48" Margin="4" Background="#007B04" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorGreen_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorGreenHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorBlueHard" Width="48" Height="48" Margin="4" Background="#15A7D4" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorBlue_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorBlueHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorDeepBlueHard" Width="48" Height="48" Margin="4" Background="#004EA7" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorDeepBlue_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorDeepBlueHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorPurpleHard" Width="48" Height="48" Margin="4" Background="#A2208F" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorPurple_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorPurpleHardContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorCustomHard" Width="48" Height="48" Margin="4" CornerRadius="100" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" MouseUp="BoardPenColorCustom_MouseUp">
+                                                    <Border.Background>
+                                                        <SolidColorBrush Color="#808080" />
+                                                    </Border.Background>
+                                                    <Grid>
+                                                        <Border x:Name="BoardBorderPenColorCustomCenterHard" Width="36" Height="36" CornerRadius="100" Visibility="Collapsed" Background="#C72EC7" />
+                                                        <Viewbox x:Name="BoardViewboxBtnColorCustomHardContent" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                                                            <Image Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
                                                     </Grid>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorBlack"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="Black"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorBlack_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorBlackContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorWhite"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="White"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorWhite_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorWhiteContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-black.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorRed"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#dc2626"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorRed_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorRedContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorPink"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#c72ec7"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorPink_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorPinkContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorOrange"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#ea580c"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorOrange_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorOrangeContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorYellow"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#eab308"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorYellow_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorYellowContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorGreen"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#16a34a"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorGreen_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorGreenContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorTeal"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#0d9488"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorTeal_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorTealContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorBlue"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#2563eb"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorBlue_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorBlueContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
                                                 </Border>
                                             </Controls:UniformGrid>
                                         </ikw:SimpleStackPanel>
                                     </TabItem>
                                     <TabItem Header="软笔">
-                                        <ikw:SimpleStackPanel Margin="12,2,12,12" Spacing="8">
-                                            <ikw:SimpleStackPanel
-                                                HorizontalAlignment="Center"
-                                                VerticalAlignment="Center"
-                                                Orientation="Horizontal"
-                                                Spacing="4">
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="抬笔纠正" />
-                                                <ui:ToggleSwitch
-                                                    x:Name="ToggleSwitchEnableInkToShapeSoft"
-                                                    MinWidth="0"
-                                                    IsOn="False"
-                                                    OffContent=""
-                                                    OnContent=""
-                                                    Toggled="ToggleSwitchEnableInkToShape_Toggled" />
-                                                <TextBlock
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="停顿纠正" />
-                                                <ui:ToggleSwitch
-                                                    x:Name="ToggleSwitchEnablePauseInkToShapeSoft"
-                                                    MinWidth="0"
-                                                    OffContent=""
-                                                    OnContent=""
-                                                    Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
+                                        <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
+                                            <ikw:SimpleStackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="4">
+                                                <TextBlock FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="抬笔纠正" />
+                                                <ui:ToggleSwitch x:Name="ToggleSwitchEnableInkToShapeSoft" MinWidth="0" IsOn="False" OffContent="" OnContent="" Toggled="ToggleSwitchEnableInkToShape_Toggled" />
+                                                <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="停顿纠正" />
+                                                <ui:ToggleSwitch x:Name="ToggleSwitchEnablePauseInkToShapeSoft" MinWidth="0" OffContent="" OnContent="" Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
                                             </ikw:SimpleStackPanel>
+                                            <InkCanvas x:Name="BoardPreviewInkSoft" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="粗细" />
+                                                <ikw:SimpleStackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="2">
+                                                    <Border x:Name="BoardWidthDot3Soft" Tag="3" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="4" Height="4" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot7Soft" Tag="7" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="7" Height="7" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot10Soft" Tag="10" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot15Soft" Tag="15" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot25Soft" Tag="25" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                </ikw:SimpleStackPanel>
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="粗细" />
-                                                <Slider
-                                                    x:Name="BoardInkWidthSliderSoft"
-                                                    IsMoveToPointEnabled="True"
-                                                    Grid.Column="1"
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    IsSnapToTickEnabled="True"
-                                                    Maximum="30"
-                                                    Minimum="1"
-                                                    TickFrequency="1"
-                                                    TickPlacement="None"
-                                                    ValueChanged="InkWidthSlider_ValueChanged"
-                                                    Value="5" />
-                                                <TextBlock
-                                                    Grid.Column="2"
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="{Binding Value, ElementName=BoardInkWidthSliderSoft, Mode=OneWay}" />
+                                                <Slider x:Name="BoardInkWidthSliderSoft" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" Maximum="30" Minimum="1" TickFrequency="1" TickPlacement="None" ValueChanged="InkWidthSlider_ValueChanged" Value="5" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource FloatBarForeground}" Text="{Binding Value, ElementName=BoardInkWidthSliderSoft, Mode=OneWay}" />
                                             </Grid>
-                                            <Controls:UniformGrid
-                                                HorizontalAlignment="Center"
-                                                Columns="5"
-                                                Rows="2">
-                                                <Border
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="Transparent"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseDown="Border_MouseDown"
-                                                    MouseUp="ColorThemeSwitch_MouseUp">
-                                                    <Grid Margin="5">
-                                                        <ui:FontIcon
-                                                            x:Name="BoardColorThemeSwitchIconSoft"
-                                                            Width="26"
-                                                            Height="26"
-                                                            VerticalAlignment="Top"
-                                                            FontFamily="{StaticResource FluentIconFontFamily}"
-                                                            Foreground="{DynamicResource FloatBarForeground}"
-                                                            Glyph="&#xe706;" />
-                                                        <TextBlock
-                                                            x:Name="BoardColorThemeSwitchTextBlockSoft"
-                                                            HorizontalAlignment="Center"
-                                                            VerticalAlignment="Bottom"
-                                                            FontSize="13"
-                                                            Foreground="{DynamicResource FloatBarForeground}"
-                                                            Text="亮系" />
+                                            <Controls:UniformGrid Rows="2" Columns="6" HorizontalAlignment="Center">
+                                                <Border x:Name="BoardBorderPenColorBlackSoft" Width="48" Height="48" Margin="4" Background="#000000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorBlack_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorBlackSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorWhiteSoft" Width="48" Height="48" Margin="4" Background="#FFFFFF" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorWhite_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorWhiteSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorPinkSoft" Width="48" Height="48" Margin="4" Background="#FA61AE" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorPink_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorPinkSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorRedSoft" Width="48" Height="48" Margin="4" Background="#FF1000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorRed_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorRedSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorOrangeSoft" Width="48" Height="48" Margin="4" Background="#F97316" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorOrange_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorOrangeSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorYellowSoft" Width="48" Height="48" Margin="4" Background="#FFC510" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorYellow_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorYellowSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorLightGreenSoft" Width="48" Height="48" Margin="4" Background="#00D707" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorLightGreen_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorLightGreenSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorGreenSoft" Width="48" Height="48" Margin="4" Background="#007B04" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorGreen_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorGreenSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorBlueSoft" Width="48" Height="48" Margin="4" Background="#15A7D4" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorBlue_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorBlueSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorDeepBlueSoft" Width="48" Height="48" Margin="4" Background="#004EA7" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorDeepBlue_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorDeepBlueSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorPurpleSoft" Width="48" Height="48" Margin="4" Background="#A2208F" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorPurple_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorPurpleSoftContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorCustomSoft" Width="48" Height="48" Margin="4" CornerRadius="100" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" MouseUp="BoardPenColorCustom_MouseUp">
+                                                    <Border.Background>
+                                                        <SolidColorBrush Color="#808080" />
+                                                    </Border.Background>
+                                                    <Grid>
+                                                        <Border x:Name="BoardBorderPenColorCustomCenterSoft" Width="36" Height="36" CornerRadius="100" Visibility="Collapsed" Background="#C72EC7" />
+                                                        <Viewbox x:Name="BoardViewboxBtnColorCustomSoftContent" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                                                            <Image Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
                                                     </Grid>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorBlackSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="Black"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorBlack_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorBlackSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorWhiteSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="White"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorWhite_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorWhiteSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-black.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorRedSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#dc2626"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorRed_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorRedSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorPinkSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#c72ec7"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorPink_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorPinkSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorOrangeSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#ea580c"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorOrange_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorOrangeSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorYellowSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#eab308"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorYellow_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorYellowSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorGreenSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#16a34a"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorGreen_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorGreenSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorTealSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#0d9488"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorTeal_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorTealSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
-                                                </Border>
-                                                <Border
-                                                    x:Name="BoardBorderPenColorBlueSoft"
-                                                    Width="50"
-                                                    Height="50"
-                                                    Margin="4"
-                                                    Background="#2563eb"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="1.5"
-                                                    CornerRadius="100"
-                                                    MouseUp="BtnColorBlue_Click">
-                                                    <Viewbox
-                                                        Name="BoardViewboxBtnColorBlueSoftContent"
-                                                        Margin="8"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
-                                                    </Viewbox>
                                                 </Border>
                                             </Controls:UniformGrid>
                                         </ikw:SimpleStackPanel>
                                     </TabItem>
                                     <TabItem Header="荧光笔">
-                                        <ikw:SimpleStackPanel Margin="12,2,12,12" Spacing="8">
+                                        <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
+                                            <InkCanvas x:Name="BoardPreviewInkHighlighter" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
                                                     <ColumnDefinition />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="粗细" />
+                                                <ikw:SimpleStackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="2">
+                                                    <Border x:Name="BoardWidthDot3Highlighter" Tag="3" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="4" Height="4" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot7Highlighter" Tag="7" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="7" Height="7" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot10Highlighter" Tag="10" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot15Highlighter" Tag="15" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                    <Border x:Name="BoardWidthDot25Highlighter" Tag="25" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="BoardInkWidthDot_MouseUp">
+                                                        <Ellipse Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                    </Border>
+                                                </ikw:SimpleStackPanel>
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="不透明度" />
-                                                <Slider
-                                                    x:Name="BoardInkAlphaSlider"
-                                                    IsMoveToPointEnabled="True"
-                                                    Grid.Column="1"
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    IsSnapToTickEnabled="True"
-                                                    Maximum="240"
-                                                    Minimum="20"
-                                                    TickFrequency="20"
-                                                    TickPlacement="None"
-                                                    ValueChanged="InkAlphaSlider_ValueChanged"
-                                                    Value="120" />
-                                                <TextBlock
-                                                    Grid.Column="2"
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="{Binding Value, ElementName=BoardInkAlphaSlider, Mode=OneWay}" />
+                                                <Slider x:Name="BoardInkHighlighterWidthSlider" IsMoveToPointEnabled="True" IsSnapToTickEnabled="True" Maximum="30" Minimum="1" TickFrequency="1" TickPlacement="None" ValueChanged="InkHighlighterWidthSlider_ValueChanged" Value="5" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource FloatBarForeground}" Text="{Binding Value, ElementName=BoardInkHighlighterWidthSlider, Mode=OneWay}" />
                                             </Grid>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
@@ -1796,164 +1427,76 @@
                                                     <ColumnDefinition />
                                                     <ColumnDefinition Width="Auto" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="粗细" />
-                                                <Slider
-                                                    x:Name="BoardInkHighlighterWidthSlider"
-                                                    IsMoveToPointEnabled="True"
-                                                    Grid.Column="1"
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    IsSnapToTickEnabled="True"
-                                                    Maximum="30"
-                                                    Minimum="1"
-                                                    TickFrequency="1"
-                                                    TickPlacement="None"
-                                                    ValueChanged="InkHighlighterWidthSlider_ValueChanged"
-                                                    Value="5" />
-                                                <TextBlock
-                                                    Grid.Column="2"
-                                                    Margin="10,0,0,0"
-                                                    VerticalAlignment="Center"
-                                                    FontSize="14"
-                                                    Foreground="{DynamicResource FloatBarForeground}"
-                                                    Text="{Binding Value, ElementName=BoardInkHighlighterWidthSlider, Mode=OneWay}" />
+                                                <TextBlock FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="不透明度" />
+                                                <Slider x:Name="BoardInkAlphaSlider" IsMoveToPointEnabled="True" Grid.Column="1" Margin="10,0,0,0" IsSnapToTickEnabled="True" Maximum="240" Minimum="20" TickFrequency="20" TickPlacement="None" ValueChanged="InkAlphaSlider_ValueChanged" Value="120" VerticalAlignment="Center" />
+                                                <TextBlock Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource FloatBarForeground}" Text="{Binding Value, ElementName=BoardInkAlphaSlider, Mode=OneWay}" />
                                             </Grid>
-                                            <Controls:UniformGrid HorizontalAlignment="Center" Columns="3">
-                                                <Border
-                                                    x:Name="BoardBorderHighlighterColorRed"
-                                                    Width="60"
-                                                    Height="50"
-                                                    Margin="10,4"
-                                                    Background="#ff1200"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="2"
-                                                    CornerRadius="8"
-                                                    MouseUp="BtnHighlighterColorRed_Click">
-                                                    <Viewbox
-                                                        x:Name="BoardViewboxBtnHighlighterColorRedContent"
-                                                        Margin="4"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
+                                            <Controls:UniformGrid Rows="2" Columns="6" HorizontalAlignment="Center">
+                                                <Border x:Name="BoardBorderPenColorBlackHighlighter" Width="48" Height="48" Margin="4" Background="#000000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorBlack_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorBlackHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
                                                     </Viewbox>
                                                 </Border>
-                                                <Border
-                                                    x:Name="BoardBorderHighlighterColorOrange"
-                                                    Width="60"
-                                                    Height="50"
-                                                    Margin="10,4"
-                                                    Background="#f97316"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="2"
-                                                    CornerRadius="8"
-                                                    MouseUp="BtnHighlighterColorOrange_Click">
-                                                    <Viewbox
-                                                        x:Name="BoardViewboxBtnHighlighterColorOrangeContent"
-                                                        Margin="4"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
+                                                <Border x:Name="BoardBorderPenColorWhiteHighlighter" Width="48" Height="48" Margin="4" Background="#FFFFFF" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorWhite_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorWhiteHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
                                                     </Viewbox>
                                                 </Border>
-                                                <Border
-                                                    x:Name="BoardBorderHighlighterColorYellow"
-                                                    Width="60"
-                                                    Height="50"
-                                                    Margin="10,4"
-                                                    Background="#facc15"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="2"
-                                                    CornerRadius="8"
-                                                    MouseUp="BtnHighlighterColorYellow_Click">
-                                                    <Viewbox
-                                                        x:Name="BoardViewboxBtnHighlighterColorYellowContent"
-                                                        Margin="4"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
+                                                <Border x:Name="BoardBorderPenColorPinkHighlighter" Width="48" Height="48" Margin="4" Background="#FA61AE" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorPink_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorPinkHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
                                                     </Viewbox>
                                                 </Border>
-                                                <Border
-                                                    x:Name="BoardBorderHighlighterColorTeal"
-                                                    Width="60"
-                                                    Height="50"
-                                                    Margin="10,4"
-                                                    Background="#35bdbd"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="2"
-                                                    CornerRadius="8"
-                                                    MouseUp="BtnHighlighterColorTeal_Click">
-                                                    <Viewbox
-                                                        x:Name="BoardViewboxBtnHighlighterColorTealContent"
-                                                        Margin="4"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
+                                                <Border x:Name="BoardBorderPenColorRedHighlighter" Width="48" Height="48" Margin="4" Background="#FF1000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorRed_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorRedHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
                                                     </Viewbox>
                                                 </Border>
-                                                <Border
-                                                    x:Name="BoardBorderHighlighterColorBlue"
-                                                    Width="60"
-                                                    Height="50"
-                                                    Margin="10,4"
-                                                    Background="#15a7d4"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="2"
-                                                    CornerRadius="8"
-                                                    MouseUp="BtnHighlighterColorBlue_Click">
-                                                    <Viewbox
-                                                        x:Name="BoardViewboxBtnHighlighterColorBlueContent"
-                                                        Margin="4"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
+                                                <Border x:Name="BoardBorderPenColorOrangeHighlighter" Width="48" Height="48" Margin="4" Background="#F97316" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorOrange_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorOrangeHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
                                                     </Viewbox>
                                                 </Border>
-                                                <Border
-                                                    x:Name="BoardBorderHighlighterColorPurple"
-                                                    Width="60"
-                                                    Height="50"
-                                                    Margin="10,4"
-                                                    Background="#fa61ae"
-                                                    BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                                    BorderThickness="2"
-                                                    CornerRadius="8"
-                                                    MouseUp="BtnHighlighterColorPurple_Click">
-                                                    <Viewbox
-                                                        x:Name="BoardViewboxBtnHighlighterColorPurpleContent"
-                                                        Margin="4"
-                                                        Visibility="Collapsed">
-                                                        <Image
-                                                            Width="24"
-                                                            Height="24"
-                                                            VerticalAlignment="Top"
-                                                            RenderOptions.BitmapScalingMode="HighQuality"
-                                                            Source="/Resources/Icons-png/checked-white.png" />
+                                                <Border x:Name="BoardBorderPenColorYellowHighlighter" Width="48" Height="48" Margin="4" Background="#FFC510" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorYellow_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorYellowHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
                                                     </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorLightGreenHighlighter" Width="48" Height="48" Margin="4" Background="#00D707" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorLightGreen_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorLightGreenHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorGreenHighlighter" Width="48" Height="48" Margin="4" Background="#007B04" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorGreen_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorGreenHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorBlueHighlighter" Width="48" Height="48" Margin="4" Background="#15A7D4" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorBlue_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorBlueHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorDeepBlueHighlighter" Width="48" Height="48" Margin="4" Background="#004EA7" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorDeepBlue_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorDeepBlueHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorPurpleHighlighter" Width="48" Height="48" Margin="4" Background="#A2208F" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BoardBtnColorPurple_Click">
+                                                    <Viewbox x:Name="BoardViewboxBtnColorPurpleHighlighterContent" Margin="8" Visibility="Collapsed">
+                                                        <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                    </Viewbox>
+                                                </Border>
+                                                <Border x:Name="BoardBorderPenColorCustomHighlighter" Width="48" Height="48" Margin="4" CornerRadius="100" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" MouseUp="BoardPenColorCustom_MouseUp">
+                                                    <Border.Background>
+                                                        <SolidColorBrush Color="#808080" />
+                                                    </Border.Background>
+                                                    <Grid>
+                                                        <Border x:Name="BoardBorderPenColorCustomCenterHighlighter" Width="36" Height="36" CornerRadius="100" Visibility="Collapsed" Background="#C72EC7" />
+                                                        <Viewbox x:Name="BoardViewboxBtnColorCustomHighlighterContent" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                                                            <Image Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Grid>
                                                 </Border>
                                             </Controls:UniformGrid>
                                         </ikw:SimpleStackPanel>
@@ -2426,6 +1969,7 @@
                     x:Name="BlackboardRightSide"
                     Height="55"
                     Margin="0,0,3,0"
+                    Background="Transparent"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">

@@ -51,16 +51,11 @@ public partial class SettingsView : System.Windows.Controls.UserControl
     /// <summary>默认选项回填期间的重入守卫（程序化赋 SelectedIndex/Value 时不写回设置）。</summary>
     private bool _syncingDefaultOptions;
 
-    /// <summary>画笔色下拉 18 档显示名（偶数=浅色/亮系，奇数=深色/暗系；暗系粉按「深色紫」显示）。</summary>
-    private static readonly string[] DefaultPenColorNames =
-    {
-        "浅色黑", "深色黑", "浅色红", "深色红", "浅色绿", "深色绿", "浅色蓝", "深色蓝",
-        "浅色黄", "深色黄", "浅色白", "深色白", "浅色粉", "深色紫", "浅色青", "深色青",
-        "浅色橙", "深色橙"
-    };
+    /// <summary>当前打开的主题色取色窗口（无边框浮窗）。</summary>
+    private ColorPickerWindow? _accentPickerWindow;
 
-    /// <summary>荧光笔色下拉 6 档（索引 101~106）。</summary>
-    private static readonly string[] DefaultHighlighterColorNames = { "红", "橙", "黄", "青", "蓝", "粉" };
+    /// <summary>取色窗口最近一次关闭时间（规避按钮点击先失焦关闭、再触发 Click 的竞态）。</summary>
+    private DateTime _accentPickerClosedAt;
 
     /// <summary>PDF 墨迹栏 / 黑板墨迹栏布局设置（缩放/边距/背景色）变更时触发（由 MainWindow 应用并转发 BoardView）。</summary>
     public event Action? BarLayoutChanged;
@@ -146,25 +141,65 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         };
     }
 
-    /// <summary>点击强调按钮 → Carrot 取色窗口，确定后应用强调色 + 存盘。</summary>
-    private void AccentColorChevron_Click(object sender, RoutedEventArgs e)
+    /// <summary>点击主题色按钮 → 打开/关闭无边框取色窗口。</summary>
+    private void AccentColorButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (Vm is null)
+            return;
+        if (_accentPickerWindow is { IsVisible: true })
+        {
+            _accentPickerWindow.Close();
+            return;
+        }
+        // 窗口被本次点击的失焦关闭后 Click 还会触发一次：300ms 内不重开
+        if ((DateTime.UtcNow - _accentPickerClosedAt).TotalMilliseconds < 300)
+            return;
+        ShowAccentPicker();
+    }
+
+    /// <summary>创建取色窗口：回填当前色/最近颜色，关闭时记录最近色并保存。</summary>
+    private void ShowAccentPicker()
     {
         if (Vm is not { } vm)
             return;
-        var dialog = new Carrot.UI.ColorPicker.ColorPickerDialog(
-            (Color)ColorConverter.ConvertFromString(vm.Settings.AccentColor))
+        var picker = new ColorPickerPanel();
+        picker.ColorChanged += OnAccentColorChanged;
+        picker.SetColor((Color)ColorConverter.ConvertFromString(vm.Settings.AccentColor));
+        picker.SetRecentColors(vm.Settings.RecentAccentColors);
+
+        var window = new ColorPickerWindow(picker);
+        window.Closed += (_, _) =>
         {
-            Title = "主题色",
-            ButtonOKText = "确定",
-            ButtonCancelText = "取消",
-            Owner = Window.GetWindow(this),
+            RecordRecentAccentAndSave();
+            _accentPickerClosedAt = DateTime.UtcNow;
+            _accentPickerWindow = null;
         };
-        if (dialog.ShowDialog() != true)
+        _accentPickerWindow = window;
+        window.ShowNear(AccentColorButton, Window.GetWindow(this));
+    }
+
+    /// <summary>关闭时记录当前色：去重置顶，最多保留 8 个，并写入 Data\Settings.json。</summary>
+    private void RecordRecentAccentAndSave()
+    {
+        if (Vm is not { } vm)
             return;
-        var c = dialog.PickedColor;
-        vm.Settings.AccentColor = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-        ThemeService.ApplyAccent(vm.Settings.AccentColor);
+        var hex = vm.Settings.AccentColor.ToUpperInvariant();
+        var recent = vm.Settings.RecentAccentColors ??= new();
+        recent.RemoveAll(c => string.Equals(c, hex, StringComparison.OrdinalIgnoreCase));
+        recent.Insert(0, hex);
+        if (recent.Count > 8)
+            recent.RemoveRange(8, recent.Count - 8);
         SettingsService.Save(vm.Settings);
+    }
+
+    /// <summary>拖动取色：即时预览强调色（不落盘）。</summary>
+    private void OnAccentColorChanged(Color c)
+    {
+        if (Vm is not { } vm)
+            return;
+        var hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        vm.Settings.AccentColor = hex;
+        ThemeService.ApplyAccent(hex);
     }
 
     /// <summary>"设置为默认PDF应用"：写注册表设 .pdf 默认 + 刷新 Shell，成功走成功样式浮动通知；
@@ -215,6 +250,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
 
     private void SettingsNav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
+        _accentPickerWindow?.Close();
         if (sender.SelectedItem is not NavigationViewItem item)
             return;
         ShowSection(item.Tag as string ?? "writing");
@@ -1216,8 +1252,8 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         if (Vm is not { } vm) return;
         int mode = Math.Clamp(vm.Settings.DefaultPdfPenMode, 0, 2);
         bool highlighter = mode == 2;
-        RefreshDefaultPdfPenColorItems();   // 内部按 mode 填 18 / 6 项并选中当前值
         _syncingDefaultOptions = true;
+        RefreshDefaultPdfColorItems();   // 按笔模式填充 11 个颜色名称并选中当前色号
         SliderDefaultPdfPenWidth.Value = Math.Clamp(
             highlighter ? vm.Settings.DefaultPdfHighlighterWidth : vm.Settings.DefaultPdfPenWidth, 1, 30);
         SliderDefaultPdfAlpha.Value = Math.Clamp(vm.Settings.DefaultPdfHighlighterAlpha, 20, 240);
@@ -1229,24 +1265,26 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         CardDefaultPdfAlpha.Visibility = highlighter ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>按默认笔模式重建 PDF 笔颜色下拉（硬笔/软笔=18 档，荧光笔=6 档）并选中记忆值。</summary>
-    private void RefreshDefaultPdfPenColorItems()
+    private static readonly string[] DefaultPdfColorNames =
+        { "黑", "白", "粉", "红", "橙", "黄", "浅绿", "深绿", "浅蓝", "深蓝", "紫" };
+    private static readonly int[] DefaultPdfColorKeys =
+        { 0, 5, 6, 1, 8, 4, 11, 2, 3, 9, 10 };
+
+    /// <summary>PDF 默认笔颜色回填：填充 11 个固定色名称并选中当前笔模式对应的记忆色号。</summary>
+    private void RefreshDefaultPdfColorItems()
     {
         if (Vm is not { } vm) return;
+        int color = vm.Settings.DefaultPdfPenMode == 2
+            ? InkToolViewModel.NormalizeLegacyHighlighterColor(vm.Settings.DefaultPdfHighlighterColor)
+            : Math.Clamp(vm.Settings.DefaultPdfPenColor, 0, 11);
+        bool wasSyncing = _syncingDefaultOptions;
         _syncingDefaultOptions = true;
         ComboBoxDefaultPdfPenColor.Items.Clear();
-        if (vm.Settings.DefaultPdfPenMode == 2)
-        {
-            foreach (var n in DefaultHighlighterColorNames) ComboBoxDefaultPdfPenColor.Items.Add(n);
-            ComboBoxDefaultPdfPenColor.SelectedIndex = Math.Clamp(vm.Settings.DefaultPdfHighlighterColor - 101, 0, 5);
-        }
-        else
-        {
-            foreach (var n in DefaultPenColorNames) ComboBoxDefaultPdfPenColor.Items.Add(n);
-            int color = Math.Clamp(vm.Settings.DefaultPdfPenColor, 0, 8);
-            ComboBoxDefaultPdfPenColor.SelectedIndex = color * 2 + (vm.Settings.DefaultPdfColorLightTheme ? 0 : 1);
-        }
-        _syncingDefaultOptions = false;
+        foreach (var name in DefaultPdfColorNames)
+            ComboBoxDefaultPdfPenColor.Items.Add(name);
+        int index = Array.IndexOf(DefaultPdfColorKeys, color);
+        ComboBoxDefaultPdfPenColor.SelectedIndex = index >= 0 ? index : 0;
+        _syncingDefaultOptions = wasSyncing;
     }
 
     /// <summary>画板默认选项回填（笔模式/粗细/不透明度/画布颜色）。</summary>
@@ -1302,26 +1340,22 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         RefreshDefaultPdfControls();
     }
 
-    /// <summary>默认笔颜色：硬笔/软笔写 18 档（色号 + 调色盘主题），荧光笔写 6 档荧光笔色。</summary>
+    /// <summary>默认笔颜色：下拉选择写入当前笔模式对应的记忆色号并保存。</summary>
     private void ComboBoxDefaultPdfPenColor_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingDefaultOptions || Vm is not { } vm) return;
-        int idx = ComboBoxDefaultPdfPenColor.SelectedIndex;
-        if (idx < 0) return;
+        int index = ComboBoxDefaultPdfPenColor.SelectedIndex;
+        if (index < 0 || index >= DefaultPdfColorKeys.Length) return;
+        int color = DefaultPdfColorKeys[index];
         if (vm.Settings.DefaultPdfPenMode == 2)
         {
-            int hc = 101 + Math.Clamp(idx, 0, 5);
-            if (vm.Settings.DefaultPdfHighlighterColor == hc) return;
-            vm.Settings.DefaultPdfHighlighterColor = hc;
+            if (vm.Settings.DefaultPdfHighlighterColor == color) return;
+            vm.Settings.DefaultPdfHighlighterColor = color;
         }
         else
         {
-            int color = Math.Clamp(idx / 2, 0, 8);
-            bool light = idx % 2 == 0;   // 偶数=浅色（亮系），奇数=深色（暗系）
-            if (vm.Settings.DefaultPdfPenColor == color && vm.Settings.DefaultPdfColorLightTheme == light)
-                return;
+            if (vm.Settings.DefaultPdfPenColor == color) return;
             vm.Settings.DefaultPdfPenColor = color;
-            vm.Settings.DefaultPdfColorLightTheme = light;
         }
         SettingsService.Save(vm.Settings);
     }

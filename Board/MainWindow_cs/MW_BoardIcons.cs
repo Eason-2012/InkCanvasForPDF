@@ -26,11 +26,11 @@ namespace InkCanvasForPDF.Board
             SaveSettingsToFile();
             if (Settings.Canvas.UsingWhiteboard)
             {
-                if (inkColor == 5) lastBoardInkColor = 1;   // 切白板：白笔 → 深色红
+                if (inkColor == 5) inkColor = 1;   // 切白板：白笔 → 深色红
             }
             else
             {
-                if (inkColor == 0) lastBoardInkColor = 5;
+                if (inkColor == 0) inkColor = 5;
             }
             ComboBoxTheme_SelectionChanged(null, null);
             CheckColorTheme(true);

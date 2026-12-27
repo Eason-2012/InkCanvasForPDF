@@ -14,11 +14,24 @@ public sealed class InkTraceStore
     private readonly List<StylusPoint> _points = new();
     private readonly HashSet<(double X, double Y, float P)> _received = new();   // 已接受的点（判重：帧内历史回放点会重复）
     private int _deviceId = -1;
+    private int _tabletDeviceId = -1;
 
     /// <summary>当前是否有在绘输入（点集非空）。</summary>
     public bool HasPending
     {
         get { lock (_sync) return _deviceId != -1 && _points.Count > 0; }
+    }
+
+    /// <summary>当前在绘输入的 stylus 设备 id（-1 = 无；临时多指书写接管会话用）。</summary>
+    public int ActiveDeviceId
+    {
+        get { lock (_sync) return _deviceId; }
+    }
+
+    /// <summary>当前在绘输入的平板设备 id（-1 = 无；临时多指书写接管会话用）。</summary>
+    public int ActiveTabletDeviceId
+    {
+        get { lock (_sync) return _tabletDeviceId; }
     }
 
     /// <summary>取走当前在绘点集（取走即清空）。无在绘输入返回 false。</summary>
@@ -31,17 +44,19 @@ public sealed class InkTraceStore
             _points.Clear();
             _received.Clear();
             _deviceId = -1;
+            _tabletDeviceId = -1;
             return had;
         }
     }
 
-    internal void Begin(int deviceId, StylusPointCollection? pts)
+    internal void Begin(int deviceId, int tabletDeviceId, StylusPointCollection? pts)
     {
         lock (_sync)
         {
             if (_deviceId != -1)
                 return;   // 已有在绘输入（第二指及后续不采）
             _deviceId = deviceId;
+            _tabletDeviceId = tabletDeviceId;
             _points.Clear();
             _received.Clear();
             AddBatch(pts);
@@ -58,6 +73,20 @@ public sealed class InkTraceStore
         }
     }
 
+    /// <summary>清掉不在 activeIds 中的残留在绘设备（抬笔丢失时 _deviceId 残留会让后续落笔不再记录）。</summary>
+    public void DropStale(IReadOnlyCollection<int> activeIds)
+    {
+        lock (_sync)
+        {
+            if (_deviceId == -1 || activeIds.Contains(_deviceId))
+                return;
+            _points.Clear();
+            _received.Clear();
+            _deviceId = -1;
+            _tabletDeviceId = -1;
+        }
+    }
+
     internal void End(int deviceId)
     {
         lock (_sync)
@@ -67,6 +96,7 @@ public sealed class InkTraceStore
             _points.Clear();
             _received.Clear();
             _deviceId = -1;
+            _tabletDeviceId = -1;
         }
     }
 
@@ -107,7 +137,7 @@ internal sealed class InkTracePlugIn : StylusPlugIn
     public InkTracePlugIn(InkTraceStore store) => _store = store;
 
     protected override void OnStylusDown(RawStylusInput rawStylusInput)
-        => _store.Begin(rawStylusInput.StylusDeviceId, rawStylusInput.GetStylusPoints());
+        => _store.Begin(rawStylusInput.StylusDeviceId, rawStylusInput.TabletDeviceId, rawStylusInput.GetStylusPoints());
 
     protected override void OnStylusMove(RawStylusInput rawStylusInput)
         => _store.Append(rawStylusInput.StylusDeviceId, rawStylusInput.GetStylusPoints());

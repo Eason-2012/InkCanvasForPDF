@@ -55,3 +55,7 @@ CodeCoverage/
 *.VisualState.xml
 TestResult.xml
 nunit-*.xml
+
+ICPDF_x86_setup.exe
+ICPDF_x64_setup.exe
+ICPDF_arm64_setup.exe

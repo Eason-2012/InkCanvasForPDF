@@ -118,6 +118,7 @@ namespace InkCanvasForPDF.Board
                     // 互斥：打开墨迹菜单时关掉橡皮菜单（避免双菜单叠加，照 PDF PenIcon_Click）
                     if (BoardEraserPalette.IsOpen)
                         PopupFlyAnimator.FlyOut(BoardEraserPalette, BoardEraserPaletteRoot);
+                    RefreshBoardInkMenu();   // 打开前回填滑块/档位点/色板/勾标/预览
                     // 打开前预设动画初态（纯滑入：整块位于终点下方，150ms EaseOut 由快到慢滑入）：
                     // Popup 首帧呈现时即为动画起点，不闪终态；Opacity 恒 1 无淡入；
                     // FlyIn 由 BoardPenPalettePopup.Opened 经 Dispatcher 启动（见 BoardView 构造器）
@@ -146,18 +147,6 @@ namespace InkCanvasForPDF.Board
                 ColorSwitchCheck();
                 HideSubPanels("pen", true);
             }
-        }
-
-        // ═══ 主题切换（ICA ColorThemeSwitch_MouseUp:757-765）═══
-
-        private void ColorThemeSwitch_MouseUp(object sender, MouseButtonEventArgs e)
-        {
-            isUselightThemeColor = !isUselightThemeColor;
-            if (currentMode == 0)
-            {
-                isDesktopUselightThemeColor = isUselightThemeColor;
-            }
-            CheckColorTheme();
         }
 
         // ═══ 橡皮（ICA EraserIcon_Click:767-795 / EraserIconByStrokes_Click:797-810，画板元素版）═══

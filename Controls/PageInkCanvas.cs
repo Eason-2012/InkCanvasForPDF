@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using InkCanvasForPDF.Services;
 
@@ -23,6 +24,14 @@ public class PageInkCanvas : InkCanvas
             if (e.StylusDevice is { } device)
                 Controller.AbortStrokeIfPending(device.Id);
         };
+    }
+
+    /// <summary>DefaultDrawingAttributes 绑定/赋值变化后补同步湿墨配置（绑定晚于 VM 通知更新时兜底，保证湿墨颜色跟随新 DA）。</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (e.Property == DefaultDrawingAttributesProperty && Controller is not null)
+            Controller.SyncWetAttributes();
     }
 
     /// <summary>本页的时间笔锋控制器（由 MainWindow 在加载/卸载与选项变化时驱动）。</summary>

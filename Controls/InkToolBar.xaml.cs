@@ -7,6 +7,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Ink;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
@@ -30,17 +31,35 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
     /// <summary>选中项的移入叠加色（随主题刷新：浅 8% 黑 / 深 13% 白）。</summary>
     private Brush _hoverOverlayBrush = Brushes.Transparent;
 
+    /// <summary>墨迹菜单控件是否已全部创建完成（XAML 加载期 Slider 赋 Value 会触发 ValueChanged，此时后续控件尚为 null）。</summary>
+    private bool _paletteReady;
+
+    /// <summary>墨迹菜单顶部开关回填/互同步重入守卫（程序化改 IsOn 不写回 VM/设置）。</summary>
+    private bool _syncingInkToggles;
+
     public InkToolBar()
     {
         InitializeComponent();
+        _paletteReady = true;   // 之后的事件才是真实用户操作/程序回填
         // 墨迹选项 Popup 定位（照 ICA PenPalette.CustomPopupPlacementCallback）：
-        // 水平居中于 PlacementTarget（墨迹按钮）；栏在顶部时挂按钮下方、否则悬于上方 8px。
-        // PopupPrimaryAxis.Vertical 让屏幕边缘自动翻转。
-        PenPalette.CustomPopupPlacementCallback = PlacePalette;
+        // 水平居中于 PlacementTarget（墨迹按钮），悬于其上方 8px；PopupPrimaryAxis.Vertical 让屏幕边缘自动翻转
+        PenPalette.CustomPopupPlacementCallback =
+            (popupSize, targetSize, offset) => new[]
+            {
+                new CustomPopupPlacement(
+                    new Point(targetSize.Width / 2 - popupSize.Width / 2, -popupSize.Height - 8),
+                    PopupPrimaryAxis.Vertical)
+            };
         // 关闭即摘除"点外关闭"挂接（挂接在打开时进行）
         PenPalette.Closed += PenPalette_Closed;
-        // 橡皮选项 Popup 定位（与 PenPalette 共用同一回调：水平居中于橡皮按钮，方向随栏位置）
-        EraserPalette.CustomPopupPlacementCallback = PlacePalette;
+        // 橡皮选项 Popup 定位（与 PenPalette 完全一致：水平居中于橡皮按钮、悬于其上方 8px，屏幕边缘自动翻转）
+        EraserPalette.CustomPopupPlacementCallback =
+            (popupSize, targetSize, offset) => new[]
+            {
+                new CustomPopupPlacement(
+                    new Point(targetSize.Width / 2 - popupSize.Width / 2, -popupSize.Height - 8),
+                    PopupPrimaryAxis.Vertical)
+            };
         // FlyIn 启动时机同 PenPalette（Opened 后经 Dispatcher（Loaded 优先级），首开播放完整）
         EraserPalette.Opened += (_, _) =>
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FlyInEraserPalette));
@@ -48,8 +67,19 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
         EraserPalette.Closed += PenPalette_Closed;
         // 滑动清空滑块回弹变换（拖动/回弹动画统一作用于该 Transform）
         ClearInkThumb.RenderTransform = _clearInkTransform;
-        // 图形面板 Popup 定位（与 PenPalette 共用同一回调：水平居中于图形按钮，方向随栏位置）
-        ShapePalette.CustomPopupPlacementCallback = PlacePalette;
+        // 墨迹预览尺寸变化（Popup 首次布局/窗口缩放）→ 按新尺寸重建笔迹
+        PreviewInkHard.SizeChanged += (_, _) => RefreshInkPreview();
+        PreviewInkSoft.SizeChanged += (_, _) => RefreshInkPreview();
+        PreviewInkHighlighter.SizeChanged += (_, _) => RefreshInkPreview();
+        // 图形面板 Popup 定位（照抄 PenPalette.CustomPopupPlacementCallback）：
+        // 水平居中于 PlacementTarget（图形按钮），悬于其上方 8px；PopupPrimaryAxis.Vertical 让屏幕边缘自动翻转
+        ShapePalette.CustomPopupPlacementCallback =
+            (popupSize, targetSize, offset) => new[]
+            {
+                new CustomPopupPlacement(
+                    new Point(targetSize.Width / 2 - popupSize.Width / 2, -popupSize.Height - 8),
+                    PopupPrimaryAxis.Vertical)
+            };
         // FlyIn 启动时机同 PenPalette（Opened 后经 Dispatcher（Loaded 优先级），首开播放完整）
         ShapePalette.Opened += (_, _) =>
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FlyInShapePalette));
@@ -93,8 +123,11 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
                             // 设置页/画板改墨迹纠正开关 → 两个页签的开关镜像 VM 实际值（程序化赋同值不回环）
                             if (e.PropertyName == nameof(InkToolViewModel.IsInkToShapeEnabled))
                             {
-                                ToggleSwitchEnableInkToShapeHard.IsOn = Vm?.InkTool.IsInkToShapeEnabled ?? false;
-                                ToggleSwitchEnableInkToShapeSoft.IsOn = Vm?.InkTool.IsInkToShapeEnabled ?? false;
+                                bool on = Vm?.InkTool.IsInkToShapeEnabled ?? false;
+                                _syncingInkToggles = true;
+                                ToggleSwitchInkToShapeHard.IsOn = on;
+                                ToggleSwitchInkToShapeSoft.IsOn = on;
+                                _syncingInkToggles = false;
                                 return;
                             }
                             if (e.PropertyName != nameof(InkToolViewModel.ShapeDrawMode)) return;
@@ -112,7 +145,7 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
                         };
                     }
                 }
-                ApplyThemeToPalette();   // 色块 + 主题图标/文字 + 当前色勾标一并恢复
+                ApplyPaletteColors();   // 色块 + 光谱中心色 + 当前色勾标一并恢复
                 UpdateBoardToolState("mouse");   // 首次加载高亮"鼠标"（默认即浏览模式，ICA 未做但需要）
             };
     }
@@ -124,31 +157,6 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
     private int _placementPosition = 5;          // 0 左上、1 中上、2 右上、3 左下、4 中下、5 右下
     private double _placementSideMargin = 16;    // 左/右预设下距窗口对应侧
     private double _placementVerticalMargin = 16; // 上/下预设下距窗口对应侧
-
-    /// <summary>墨迹栏预设位置在顶部（0 左上/1 中上/2 右上）时，三个菜单改为向下弹出。</summary>
-    private bool MenuOpensDownward => _placementPosition is 0 or 1 or 2;
-
-    /// <summary>三个菜单共用的弹出定位：水平居中于对应按钮；向下弹出时挂在按钮下方 8px，
-    /// 否则悬于按钮上方 8px。PopupPrimaryAxis.Vertical 保留屏幕边缘自动翻转。</summary>
-    private CustomPopupPlacement[] PlacePalette(Size popupSize, Size targetSize, Point offset)
-    {
-        double y = MenuOpensDownward ? targetSize.Height + 8 : -popupSize.Height - 8;
-        return new[]
-        {
-            new CustomPopupPlacement(
-                new Point(targetSize.Width / 2 - popupSize.Width / 2, y),
-                PopupPrimaryAxis.Vertical)
-        };
-    }
-
-    /// <summary>打开前预设滑入初态：向下弹出时整块位于按钮上方（Y=-h），否则位于下方（Y=+h）。
-    /// Popup 首帧呈现即为动画起点，不闪终态。</summary>
-    private void PresetMenuFlyIn(FrameworkElement root)
-    {
-        double h = root.ActualHeight;
-        root.RenderTransform = new TranslateTransform(0, MenuOpensDownward ? -h : h);
-        root.RenderTransformOrigin = new Point(0.5, MenuOpensDownward ? 0 : 1);
-    }
 
     /// <summary>记录目标预设位置与边距并立即重算栏位置（位置 0~5，边距按预设作用于左/右或上/下）。</summary>
     public void ApplyPlacement(int position, double sideMargin, double verticalMargin)
@@ -228,7 +236,8 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
         vm.Settings.IsInkToShapeEnabled = t.IsInkToShapeEnabled;   // 墨迹纠正全局共享
         vm.Settings.IsMultiFingerInkEnabled = t.IsMultiFingerInk;   // 多指书写全局共享
         vm.Settings.InkAlpha = t.InkAlpha;
-        vm.Settings.UseLightThemeColor = t.IsUselightThemeColor;
+        var custom = t.CustomPenColor;
+        vm.Settings.CustomPenColor = $"#{custom.R:X2}{custom.G:X2}{custom.B:X2}";
         SettingsService.Save(vm.Settings);
     }
 
@@ -253,13 +262,15 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
         PivotInk.SelectionChanged += PivotInk_SelectionChanged;
         SyncActiveTabControls();
         // 三个页签的多指书写开关同步到 VM 实际值（随文档记忆）
-        ToggleSwitchEnableMultiFingerInkHard.IsOn = vm.InkTool.IsMultiFingerInk;
-        ToggleSwitchEnableMultiFingerInkSoft.IsOn = vm.InkTool.IsMultiFingerInk;
-        ToggleSwitchEnableMultiFingerInkHighlighter.IsOn = vm.InkTool.IsMultiFingerInk;
+        _syncingInkToggles = true;
+        ToggleSwitchMultiFingerHard.IsOn = vm.InkTool.IsMultiFingerInk;
+        ToggleSwitchMultiFingerSoft.IsOn = vm.InkTool.IsMultiFingerInk;
+        ToggleSwitchMultiFingerHighlighter.IsOn = vm.InkTool.IsMultiFingerInk;
         // 两个页签（硬笔/软笔）的墨迹纠正开关同步到 VM 实际值（全局共享；荧光笔无此项）
-        ToggleSwitchEnableInkToShapeHard.IsOn = vm.InkTool.IsInkToShapeEnabled;
-        ToggleSwitchEnableInkToShapeSoft.IsOn = vm.InkTool.IsInkToShapeEnabled;
-        ApplyThemeToPalette();   // 亮暗系色板/图标/勾标按当前记忆重绘
+        ToggleSwitchInkToShapeHard.IsOn = vm.InkTool.IsInkToShapeEnabled;
+        ToggleSwitchInkToShapeSoft.IsOn = vm.InkTool.IsInkToShapeEnabled;
+        _syncingInkToggles = false;
+        ApplyPaletteColors();   // 固定色板/光谱中心色/勾标按当前记忆重绘
     }
 
     /// <summary>把 VM 当前活动值回填到当前页签的控件（笔锋下拉/粗细滑块；荧光笔页签为不透明度+粗细）。
@@ -281,6 +292,8 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
                 InkHighlighterWidthSlider.Value = vm.InkTool.InkWidth;
                 break;
         }
+        UpdateWidthDots();
+        RefreshInkPreview();
     }
 
     /// <summary>设置浮动工具栏是否显示文字注释（抄 ICA isEnableDisPlayFloatBarText + MW_SettingsToLoad）：
@@ -380,7 +393,7 @@ public void ApplyFloatBarText(bool show)
         SelectCheckBorder.Resources.Remove("FloatBarIconForeground");
         SelectAccentPill.Visibility = Visibility.Collapsed;
         if (mode != "pen" && mode != "color")
-            PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot, MenuOpensDownward);
+            PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot);
 
         // 选中色按状态分层：
         // ①彩色背景（ICA 最早版本；彩色栏深浅主题观感一致，恒用浅色值）：亮 #88CAED
@@ -522,7 +535,7 @@ public void ApplyFloatBarText(bool show)
         }
         else if (PenPalette.IsOpen && !PopupFlyAnimator.IsClosing(PenPalette))
         {
-            PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot, MenuOpensDownward);
+            PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot);
         }
         else
         {
@@ -535,11 +548,12 @@ public void ApplyFloatBarText(bool show)
             PenPalette.PlacementTarget = BtnPen;
             // 互斥：打开墨迹菜单时关掉橡皮菜单（避免双菜单叠加）
             if (EraserPalette.IsOpen)
-                PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot, MenuOpensDownward);
-            // 打开前预设动画初态（纯滑入：向下弹出时整块位于上方，否则位于下方，150ms EaseOut）：
+                PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot);
+            // 打开前预设动画初态（纯滑入：整块位于终点下方，150ms EaseOut 由快到慢滑入）：
             // Popup 首帧呈现（可能晚于打开）时即为动画起点，不闪终态；Opacity 恒 1 无淡入
             PopupFlyAnimator.EnsureMeasured(PenPaletteRoot);   // 首开 ActualHeight=0：先同步布局取真实高度
-            PresetMenuFlyIn(PenPaletteRoot);
+            PenPaletteRoot.RenderTransform = new TranslateTransform(0, PenPaletteRoot.ActualHeight);
+            PenPaletteRoot.RenderTransformOrigin = new Point(0.5, 1);
             PenPalette.IsOpen = true;   // FlyIn 由 Opened 事件经 Dispatcher 启动（见构造器）
             HookOutsideClose();   // 点外关闭（墨迹按钮自身豁免，toggle 不受影响）
         }
@@ -548,13 +562,14 @@ public void ApplyFloatBarText(bool show)
     // ────────── 墨迹选项菜单关闭（点外关闭；色块/多指书写/抬笔纠正在各自处理器里关）──────────
 
     /// <summary>窗口失去焦点时关闭墨迹菜单与图形菜单（MainWindow.Deactivated 调用；
-    /// 置顶只影响"点外是否关"，失焦属系统级一律关；播 150ms 滑出动画后真正关闭，
+    /// 自定义取色窗打开期间主窗口失焦属预期，保留墨迹菜单不关；其余失焦播 150ms 滑出动画后真正关闭，
     /// Closed 事件自行摘除点外挂接）。</summary>
     public void CloseMenusOnDeactivate()
     {
-        PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot, MenuOpensDownward);
-        PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot, MenuOpensDownward);
-        PopupFlyAnimator.FlyOut(ShapePalette, BorderDrawShape, MenuOpensDownward);
+        if (!_penColorPickerOpen)
+            PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot);
+        PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot);
+        PopupFlyAnimator.FlyOut(ShapePalette, BorderDrawShape);
     }
 
     /// <summary>宿主窗口外点关闭挂接：PreviewMouseDown + handledEventsToo 覆盖一切点击（含已被处理的）。
@@ -613,11 +628,11 @@ public void ApplyFloatBarText(bool show)
         // 点在墨迹面板内或墨迹按钮上不关（按钮留给 PenIcon_Click 自己 toggle）；橡皮同理
         if (penOpen && !IsDescendantOf(d, PenPaletteRoot) && !IsDescendantOf(d, BtnPen))
         {
-            PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot, MenuOpensDownward);   // 滑出动画幂等，重复点外不叠加
+            PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot);   // 滑出动画幂等，重复点外不叠加
         }
         if (eraserOpen && !IsDescendantOf(d, EraserPaletteRoot) && !IsDescendantOf(d, BtnEraser))
         {
-            PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot, MenuOpensDownward);
+            PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot);
         }
     }
 
@@ -639,7 +654,7 @@ public void ApplyFloatBarText(bool show)
     /// 由 PenPalette.Opened 经 Dispatcher（Loaded 优先级）调用：Popup 子树就绪后动画才启动，首开播放完整。
     /// 动画统一实现在 PopupFlyAnimator（初态已在打开前预设，此处幂等重设）。</summary>
     private void FlyInPalette()
-        => PopupFlyAnimator.FlyIn(PenPalette, PenPaletteRoot, MenuOpensDownward);
+        => PopupFlyAnimator.FlyIn(PenPalette, PenPaletteRoot);
 
     /// <summary>面积擦（EraserShape 由 MainWindow 在切橡皮瞬间统一设置，保证黑板擦指针首显）。
     /// 交互对齐批注按钮：未激活→只切橡皮（不弹菜单）；已激活→切换橡皮选项 Popup。</summary>
@@ -652,7 +667,7 @@ public void ApplyFloatBarText(bool show)
         }
         else if (EraserPalette.IsOpen && !PopupFlyAnimator.IsClosing(EraserPalette))
         {
-            PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot, MenuOpensDownward);
+            PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot);
         }
         else
         {
@@ -661,7 +676,7 @@ public void ApplyFloatBarText(bool show)
                 PopupFlyAnimator.AbortFlyOut(EraserPalette);
             // 互斥：打开橡皮菜单时关掉墨迹菜单（避免双菜单叠加）
             if (PenPalette.IsOpen)
-                PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot, MenuOpensDownward);
+                PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot);
             // 面板跟随浮动栏缩放档（Popup 不在 Viewbox 内，需自行应用），再乘 0.65 让菜单小一号
             double s = ViewboxFloatingBarScaleTransform.ScaleX * 0.65;
             EraserPaletteRoot.LayoutTransform = new ScaleTransform(s, s);
@@ -678,9 +693,10 @@ public void ApplyFloatBarText(bool show)
                 _syncingEraserToggles = false;
             }
             ResetClearInkSlider();
-            // 打开前预设动画初态（纯滑入：向下弹出时整块位于上方，否则位于下方，150ms EaseOut）
+            // 打开前预设动画初态（纯滑入：整块位于终点下方，150ms EaseOut 由快到慢滑入）
             PopupFlyAnimator.EnsureMeasured(EraserPaletteRoot);   // 首开 ActualHeight=0：先同步布局取真实高度
-            PresetMenuFlyIn(EraserPaletteRoot);
+            EraserPaletteRoot.RenderTransform = new TranslateTransform(0, EraserPaletteRoot.ActualHeight);
+            EraserPaletteRoot.RenderTransformOrigin = new Point(0.5, 1);
             EraserPalette.IsOpen = true;   // FlyIn 由 Opened 事件经 Dispatcher 启动（见构造器）
             HookOutsideClose();            // 点外关闭（橡皮按钮自身豁免，toggle 不受影响）
         }
@@ -688,7 +704,7 @@ public void ApplyFloatBarText(bool show)
 
     /// <summary>橡皮菜单滑入动画（同 FlyInPalette：由 Opened 经 Dispatcher（Loaded 优先级）调用，首开播放完整）。</summary>
     private void FlyInEraserPalette()
-        => PopupFlyAnimator.FlyIn(EraserPalette, EraserPaletteRoot, MenuOpensDownward);
+        => PopupFlyAnimator.FlyIn(EraserPalette, EraserPaletteRoot);
 
     /// <summary>Pivot 页签切换 → 面积擦/墨迹擦（IsStrokeEraser 驱动 EditingMode 通知页面画布），并持久化共享设置
     /// （画板橡皮菜单读写同一 EraserModeByStrokeSetting，两侧模式实时同步）。
@@ -855,7 +871,7 @@ public void ApplyFloatBarText(bool show)
                 break;
             // case 0 = 保持在橡皮：不切
         }
-        PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot, MenuOpensDownward);   // 成功清空即关橡皮菜单（滑出动画，幂等）
+        PopupFlyAnimator.FlyOut(EraserPalette, EraserPaletteRoot);   // 成功清空即关橡皮菜单（滑出动画，幂等）
     }
 
     /// <summary>回弹到初始位：文字立即复原，滑块 160ms EaseOut 滑回（无淡入）。</summary>
@@ -902,130 +918,207 @@ public void ApplyFloatBarText(bool show)
         UpdateBoardToolState("select");
     }
 
-    // ────────── 亮暗主题切换（移植 ICA ColorThemeSwitch_MouseUp + CheckColorTheme 色块/图标/文字部分）──────────
+    // ────────── 色板上色（固定 11 色 + 光谱自定义圆）──────────
 
-    private void ColorThemeSwitch_MouseUp(object sender, MouseButtonEventArgs e)
+    /// <summary>三页色块按固定色表上色；勾图按色块亮度选黑/白；光谱圆中心显示当前自定义色。</summary>
+    private void ApplyPaletteColors()
     {
         if (Vm is not { } vm)
             return;
-        vm.InkTool.IsUselightThemeColor = !vm.InkTool.IsUselightThemeColor;
-        ApplyThemeToPalette();
-        SaveInkOptions();
+        var sets = new (int Key, Border Hard, Border Soft, Border Hl,
+            Viewbox HardBox, Viewbox SoftBox, Viewbox HlBox)[]
+        {
+            (0, BorderPenColorBlackHard, BorderPenColorBlackSoft, BorderPenColorBlackHighlighter,
+                ViewboxBtnColorBlackHardContent, ViewboxBtnColorBlackSoftContent, ViewboxBtnColorBlackHighlighterContent),
+            (5, BorderPenColorWhiteHard, BorderPenColorWhiteSoft, BorderPenColorWhiteHighlighter,
+                ViewboxBtnColorWhiteHardContent, ViewboxBtnColorWhiteSoftContent, ViewboxBtnColorWhiteHighlighterContent),
+            (6, BorderPenColorPinkHard, BorderPenColorPinkSoft, BorderPenColorPinkHighlighter,
+                ViewboxBtnColorPinkHardContent, ViewboxBtnColorPinkSoftContent, ViewboxBtnColorPinkHighlighterContent),
+            (1, BorderPenColorRedHard, BorderPenColorRedSoft, BorderPenColorRedHighlighter,
+                ViewboxBtnColorRedHardContent, ViewboxBtnColorRedSoftContent, ViewboxBtnColorRedHighlighterContent),
+            (8, BorderPenColorOrangeHard, BorderPenColorOrangeSoft, BorderPenColorOrangeHighlighter,
+                ViewboxBtnColorOrangeHardContent, ViewboxBtnColorOrangeSoftContent, ViewboxBtnColorOrangeHighlighterContent),
+            (4, BorderPenColorYellowHard, BorderPenColorYellowSoft, BorderPenColorYellowHighlighter,
+                ViewboxBtnColorYellowHardContent, ViewboxBtnColorYellowSoftContent, ViewboxBtnColorYellowHighlighterContent),
+            (11, BorderPenColorLightGreenHard, BorderPenColorLightGreenSoft, BorderPenColorLightGreenHighlighter,
+                ViewboxBtnColorLightGreenHardContent, ViewboxBtnColorLightGreenSoftContent, ViewboxBtnColorLightGreenHighlighterContent),
+            (2, BorderPenColorGreenHard, BorderPenColorGreenSoft, BorderPenColorGreenHighlighter,
+                ViewboxBtnColorGreenHardContent, ViewboxBtnColorGreenSoftContent, ViewboxBtnColorGreenHighlighterContent),
+            (3, BorderPenColorBlueHard, BorderPenColorBlueSoft, BorderPenColorBlueHighlighter,
+                ViewboxBtnColorBlueHardContent, ViewboxBtnColorBlueSoftContent, ViewboxBtnColorBlueHighlighterContent),
+            (9, BorderPenColorDeepBlueHard, BorderPenColorDeepBlueSoft, BorderPenColorDeepBlueHighlighter,
+                ViewboxBtnColorDeepBlueHardContent, ViewboxBtnColorDeepBlueSoftContent, ViewboxBtnColorDeepBlueHighlighterContent),
+            (10, BorderPenColorPurpleHard, BorderPenColorPurpleSoft, BorderPenColorPurpleHighlighter,
+                ViewboxBtnColorPurpleHardContent, ViewboxBtnColorPurpleSoftContent, ViewboxBtnColorPurpleHighlighterContent),
+        };
+        foreach (var s in sets)
+        {
+            if (!InkToolViewModel.PenColorMap.TryGetValue(s.Key, out var color))
+                continue;
+            var brush = new SolidColorBrush(color);
+            s.Hard.Background = brush;
+            s.Soft.Background = brush;
+            s.Hl.Background = brush;
+            bool blackCheck = IsLightColor(color);
+            SetCheckSource(s.HardBox, blackCheck);
+            SetCheckSource(s.SoftBox, blackCheck);
+            SetCheckSource(s.HlBox, blackCheck);
+        }
+        UpdateCustomColorCenters();
+        UpdateInkColorCheckmarks(vm.InkTool.InkColor);
+        _colorWheelBrush ??= CreateColorWheelBrush(96);
+        BorderPenColorCustomHard.Background = _colorWheelBrush;
+        BorderPenColorCustomSoft.Background = _colorWheelBrush;
+        BorderPenColorCustomHighlighter.Background = _colorWheelBrush;
     }
 
-    /// <summary>按当前主题重绘硬笔/软笔两套 9 色块 + 主题图标 + "亮系/暗系"文字 + 选中勾标（亮暗系全局共享）。</summary>
-    private void ApplyThemeToPalette()
-    {
-        if (Vm is not { } vm)
-            return;
+    private static ImageBrush? _colorWheelBrush;
 
-        var map = vm.InkTool.IsUselightThemeColor ? InkToolViewModel.PenLightColorMap : InkToolViewModel.PenDarkColorMap;
-        var swatchSets = new (int Key, Border? Hard, Border? Soft)[]
+    /// <summary>生成 HSV 真色轮画刷（圆心顶部起红色、顺时针色相环，圆外透明），缓存复用。</summary>
+    private static ImageBrush CreateColorWheelBrush(int size)
+    {
+        var bitmap = new WriteableBitmap(size, size, 96, 96, PixelFormats.Bgra32, null);
+        var pixels = new byte[size * size * 4];
+        double c = (size - 1) / 2.0;
+        double radius = size / 2.0;
+        for (int y = 0; y < size; y++)
         {
-            (0, BorderPenColorBlackHard, BorderPenColorBlackSoft),
-            (5, BorderPenColorWhiteHard, BorderPenColorWhiteSoft),
-            (1, BorderPenColorRedHard, BorderPenColorRedSoft),
-            (6, BorderPenColorPinkHard, BorderPenColorPinkSoft),
-            (8, BorderPenColorOrangeHard, BorderPenColorOrangeSoft),
-            (4, BorderPenColorYellowHard, BorderPenColorYellowSoft),
-            (2, BorderPenColorGreenHard, BorderPenColorGreenSoft),
-            (7, BorderPenColorTealHard, BorderPenColorTealSoft),
-            (3, BorderPenColorBlueHard, BorderPenColorBlueSoft),
-        };
-        foreach (var (key, hard, soft) in swatchSets)
-        {
-            if (map.TryGetValue(key, out var color))
+            for (int x = 0; x < size; x++)
             {
-                if (hard != null)
-                    hard.Background = new SolidColorBrush(color);
-                if (soft != null)
-                    soft.Background = new SolidColorBrush(color);
+                double dx = x - c, dy = y - c;
+                double dist = Math.Sqrt(dx * dx + dy * dy);
+                int offset = (y * size + x) * 4;
+                if (dist > radius)
+                {
+                    pixels[offset + 3] = 0;
+                    continue;
+                }
+                double hue = (Math.Atan2(dy, dx) * 180.0 / Math.PI + 90.0 + 360.0) % 360.0;
+                double h = hue / 60.0;
+                int sector = (int)h % 6;
+                double f = h - Math.Floor(h);
+                double r = 1, g = 1, b = 1;
+                switch (sector)
+                {
+                    case 0: g = f; b = 0; break;
+                    case 1: r = 1 - f; g = 1; b = 0; break;
+                    case 2: r = 0; g = 1; b = f; break;
+                    case 3: r = 0; g = 1 - f; b = 1; break;
+                    case 4: r = f; g = 0; b = 1; break;
+                    default: r = 1; g = 0; b = 1 - f; break;
+                }
+                byte alpha = (byte)(Math.Clamp(radius - dist + 0.5, 0, 1) * 255);
+                pixels[offset] = (byte)(b * 255);
+                pixels[offset + 1] = (byte)(g * 255);
+                pixels[offset + 2] = (byte)(r * 255);
+                pixels[offset + 3] = alpha;
             }
         }
-
-        bool light = vm.InkTool.IsUselightThemeColor;
-        ColorThemeSwitchIconHard.Glyph = light ? "\uE708" : "\uE706";
-        ColorThemeSwitchTextBlockHard.Text = light ? "暗系" : "亮系";
-        ColorThemeSwitchIconSoft.Glyph = light ? "\uE708" : "\uE706";
-        ColorThemeSwitchTextBlockSoft.Text = light ? "暗系" : "亮系";
-
-        UpdateInkColorCheckmarks(vm.InkTool.InkColor);
+        bitmap.WritePixels(new Int32Rect(0, 0, size, size), pixels, size * 4, 0);
+        bitmap.Freeze();
+        var brush = new ImageBrush(bitmap) { Stretch = Stretch.Uniform };
+        brush.Freeze();
+        return brush;
     }
 
-    // ────────── 颜色选择（色块用 MouseUp，抄 ICA BtnColorXxx_MouseUp 语义）──────────
+    /// <summary>色块亮度判定（白/黄/浅绿等浅色块用黑色勾，其余用白色勾）。</summary>
+    private static bool IsLightColor(Color c)
+        => 0.2126 * c.R + 0.7152 * c.G + 0.0722 * c.B > 150;
+
+    /// <summary>设置色块勾图的黑/白版本。</summary>
+    private static void SetCheckSource(Viewbox box, bool black)
+    {
+        if (box.Child is Image img)
+            img.Source = new BitmapImage(new Uri(black
+                ? "pack://application:,,,/Resources/Icons-png/checked-black.png"
+                : "pack://application:,,,/Resources/Icons-png/checked-white.png"));
+    }
+
+    /// <summary>光谱圆中心小圆显示当前自定义色（勾图按自定义色亮度选黑/白）。</summary>
+    private void UpdateCustomColorCenters()
+    {
+        if (Vm is not { } vm)
+            return;
+        var color = vm.InkTool.CustomPenColor;
+        var brush = new SolidColorBrush(color);
+        BorderPenColorCustomCenterHard.Background = brush;
+        BorderPenColorCustomCenterSoft.Background = brush;
+        BorderPenColorCustomCenterHighlighter.Background = brush;
+        bool blackCheck = IsLightColor(color);
+        SetCheckSource(ViewboxBtnColorCustomHardContent, blackCheck);
+        SetCheckSource(ViewboxBtnColorCustomSoftContent, blackCheck);
+        SetCheckSource(ViewboxBtnColorCustomHighlighterContent, blackCheck);
+    }
+
+    // ────────── 颜色选择（色块用 MouseUp，三个页签共用同一色号）──────────
 
     private void BtnColorBlack_Click(object sender, MouseButtonEventArgs e) => SetInkColor(0);
     private void BtnColorWhite_Click(object sender, MouseButtonEventArgs e) => SetInkColor(5);
-    private void BtnColorRed_Click(object sender, MouseButtonEventArgs e) => SetInkColor(1);
     private void BtnColorPink_Click(object sender, MouseButtonEventArgs e) => SetInkColor(6);
+    private void BtnColorRed_Click(object sender, MouseButtonEventArgs e) => SetInkColor(1);
     private void BtnColorOrange_Click(object sender, MouseButtonEventArgs e) => SetInkColor(8);
     private void BtnColorYellow_Click(object sender, MouseButtonEventArgs e) => SetInkColor(4);
+    private void BtnColorLightGreen_Click(object sender, MouseButtonEventArgs e) => SetInkColor(11);
     private void BtnColorGreen_Click(object sender, MouseButtonEventArgs e) => SetInkColor(2);
-    private void BtnColorTeal_Click(object sender, MouseButtonEventArgs e) => SetInkColor(7);
     private void BtnColorBlue_Click(object sender, MouseButtonEventArgs e) => SetInkColor(3);
+    private void BtnColorDeepBlue_Click(object sender, MouseButtonEventArgs e) => SetInkColor(9);
+    private void BtnColorPurple_Click(object sender, MouseButtonEventArgs e) => SetInkColor(10);
 
-    private void BtnHighlighterColorRed_Click(object sender, MouseButtonEventArgs e) => SetInkColor(101);
-    private void BtnHighlighterColorOrange_Click(object sender, MouseButtonEventArgs e) => SetInkColor(102);
-    private void BtnHighlighterColorYellow_Click(object sender, MouseButtonEventArgs e) => SetInkColor(103);
-    private void BtnHighlighterColorTeal_Click(object sender, MouseButtonEventArgs e) => SetInkColor(104);
-    private void BtnHighlighterColorBlue_Click(object sender, MouseButtonEventArgs e) => SetInkColor(105);
-    private void BtnHighlighterColorPurple_Click(object sender, MouseButtonEventArgs e) => SetInkColor(106);
-
-    /// <summary>设置墨迹颜色：切到批注模式 + 更新选中勾标 + 关闭墨迹菜单（点任意色块即关；亮暗切换不走此入口不关）。</summary>
+    /// <summary>设置墨迹颜色：切到批注模式 + 更新选中勾标 + 关闭墨迹菜单（点任意色块即关）。</summary>
     private void SetInkColor(int inkColor)
     {
         Vm?.InkTool.SetInkColor(inkColor);
         UpdateInkColorCheckmarks(inkColor);
+        RefreshInkPreview();
         Vm?.InkTool.SetActiveTool(InkToolMode.Pen);
         UpdateBoardToolState("color");
-        PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot, MenuOpensDownward);
+        PopupFlyAnimator.FlyOut(PenPalette, PenPaletteRoot);
         SaveInkOptions();
     }
 
-    /// <summary>选中色显示勾标（checked-*.png），其余隐藏（硬笔/软笔两套色板同刷，当前页签外不可见无副作用）。</summary>
+    /// <summary>选中色显示勾标（checked-*.png），其余隐藏；三个页签同刷，自定义色额外显示中心圆。</summary>
     private void UpdateInkColorCheckmarks(int inkColor)
     {
-        var map = new Dictionary<int, Viewbox?>
+        var sets = new (int Key, Viewbox Hard, Viewbox Soft, Viewbox Hl,
+            Border HardCenter, Border SoftCenter, Border HlCenter)[]
         {
-            [0] = ViewboxBtnColorBlackHardContent,
-            [5] = ViewboxBtnColorWhiteHardContent,
-            [1] = ViewboxBtnColorRedHardContent,
-            [6] = ViewboxBtnColorPinkHardContent,
-            [8] = ViewboxBtnColorOrangeHardContent,
-            [4] = ViewboxBtnColorYellowHardContent,
-            [2] = ViewboxBtnColorGreenHardContent,
-            [7] = ViewboxBtnColorTealHardContent,
-            [3] = ViewboxBtnColorBlueHardContent,
-            [101] = ViewboxBtnHighlighterColorRedContent,
-            [102] = ViewboxBtnHighlighterColorOrangeContent,
-            [103] = ViewboxBtnHighlighterColorYellowContent,
-            [104] = ViewboxBtnHighlighterColorTealContent,
-            [105] = ViewboxBtnHighlighterColorBlueContent,
-            [106] = ViewboxBtnHighlighterColorPurpleContent,
+            (0, ViewboxBtnColorBlackHardContent, ViewboxBtnColorBlackSoftContent, ViewboxBtnColorBlackHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (5, ViewboxBtnColorWhiteHardContent, ViewboxBtnColorWhiteSoftContent, ViewboxBtnColorWhiteHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (6, ViewboxBtnColorPinkHardContent, ViewboxBtnColorPinkSoftContent, ViewboxBtnColorPinkHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (1, ViewboxBtnColorRedHardContent, ViewboxBtnColorRedSoftContent, ViewboxBtnColorRedHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (8, ViewboxBtnColorOrangeHardContent, ViewboxBtnColorOrangeSoftContent, ViewboxBtnColorOrangeHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (4, ViewboxBtnColorYellowHardContent, ViewboxBtnColorYellowSoftContent, ViewboxBtnColorYellowHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (11, ViewboxBtnColorLightGreenHardContent, ViewboxBtnColorLightGreenSoftContent, ViewboxBtnColorLightGreenHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (2, ViewboxBtnColorGreenHardContent, ViewboxBtnColorGreenSoftContent, ViewboxBtnColorGreenHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (3, ViewboxBtnColorBlueHardContent, ViewboxBtnColorBlueSoftContent, ViewboxBtnColorBlueHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (9, ViewboxBtnColorDeepBlueHardContent, ViewboxBtnColorDeepBlueSoftContent, ViewboxBtnColorDeepBlueHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (10, ViewboxBtnColorPurpleHardContent, ViewboxBtnColorPurpleSoftContent, ViewboxBtnColorPurpleHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (InkToolViewModel.CustomColorIndex, ViewboxBtnColorCustomHardContent, ViewboxBtnColorCustomSoftContent, ViewboxBtnColorCustomHighlighterContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
         };
-        foreach (var (key, box) in map)
+        foreach (var s in sets)
         {
-            if (box != null)
-                box.Visibility = key == inkColor ? Visibility.Visible : Visibility.Collapsed;
-        }
-        if (inkColor <= 100)   // 画笔色：软笔色板同步勾标
-        {
-            var softMap = new Dictionary<int, Viewbox?>
+            bool selected = s.Key == inkColor;
+            var vis = selected ? Visibility.Visible : Visibility.Collapsed;
+            s.Hard.Visibility = vis;
+            s.Soft.Visibility = vis;
+            s.Hl.Visibility = vis;
+            if (s.Key == InkToolViewModel.CustomColorIndex)
             {
-                [0] = ViewboxBtnColorBlackSoftContent,
-                [5] = ViewboxBtnColorWhiteSoftContent,
-                [1] = ViewboxBtnColorRedSoftContent,
-                [6] = ViewboxBtnColorPinkSoftContent,
-                [8] = ViewboxBtnColorOrangeSoftContent,
-                [4] = ViewboxBtnColorYellowSoftContent,
-                [2] = ViewboxBtnColorGreenSoftContent,
-                [7] = ViewboxBtnColorTealSoftContent,
-                [3] = ViewboxBtnColorBlueSoftContent,
-            };
-            foreach (var (key, box) in softMap)
-            {
-                if (box != null)
-                    box.Visibility = key == inkColor ? Visibility.Visible : Visibility.Collapsed;
+                s.HardCenter.Visibility = vis;
+                s.SoftCenter.Visibility = vis;
+                s.HlCenter.Visibility = vis;
             }
         }
     }
@@ -1036,6 +1129,8 @@ public void ApplyFloatBarText(bool show)
     {
         if (Vm != null)
             Vm.InkTool.InkWidth = e.NewValue;
+        UpdateWidthDots();
+        RefreshInkPreview();
         SaveInkOptions();
     }
 
@@ -1043,6 +1138,7 @@ public void ApplyFloatBarText(bool show)
     {
         if (Vm != null)
             Vm.InkTool.InkAlpha = (byte)e.NewValue;
+        RefreshInkPreview();
         SaveInkOptions();
     }
 
@@ -1050,34 +1146,233 @@ public void ApplyFloatBarText(bool show)
     {
         if (Vm != null)
             Vm.InkTool.InkWidth = e.NewValue;   // 荧光笔页签激活时 InkWidth 即荧光笔粗细（按类型记忆由 VM 处理）
+        UpdateWidthDots();
+        RefreshInkPreview();
         SaveInkOptions();
     }
 
-    /// <summary>多指书写开关（三页签共享）：写 VM → 三开关互同步 → 持久化 → 不关墨迹菜单（点击开关保持菜单打开）。</summary>
-    private void ToggleSwitchEnableMultiFingerInk_Toggled(object sender, RoutedEventArgs e)
+    // ────────── 粗细档位点（3 / 7 / 10 / 15 / 25）──────────
+
+    private static readonly double[] WidthSteps = { 3, 7, 10, 15, 25 };
+
+    /// <summary>点选档位：设置当前页签对应滑块值（复用 ValueChanged 写 VM / 保存 / 预览）。</summary>
+    private void InkWidthDot_MouseUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is iNKORE.UI.WPF.Modern.Controls.ToggleSwitch ts && Vm != null)
+        if (sender is not FrameworkElement fe || fe.Tag is not string tag || !double.TryParse(tag, out double width))
+            return;
+        switch (PivotInk.SelectedIndex)
         {
-            Vm.InkTool.IsMultiFingerInk = ts.IsOn;
-            // 三个页签的多指书写开关状态互相同步（程序化赋同值不会再次触发 Toggled）
-            if (ToggleSwitchEnableMultiFingerInkHard is { } a) a.IsOn = ts.IsOn;
-            if (ToggleSwitchEnableMultiFingerInkSoft is { } b) b.IsOn = ts.IsOn;
-            if (ToggleSwitchEnableMultiFingerInkHighlighter is { } c) c.IsOn = ts.IsOn;
-            SaveInkOptions();
+            case 0: InkWidthSliderHard.Value = width; break;
+            case 1: InkWidthSliderSoft.Value = width; break;
+            case 2: InkHighlighterWidthSlider.Value = width; break;
         }
     }
 
-    /// <summary>墨迹纠正开关（硬笔/软笔两个页签，全局共享）：写 VM → 同步两个开关 → 持久化 → 不关墨迹菜单（与多指书写同款，保持菜单打开）。</summary>
-    private void ToggleSwitchEnableInkToShape_Toggled(object sender, RoutedEventArgs e)
+    /// <summary>滑块值命中档位时给对应点套强调色圆环，否则全部透明（非档位值不选中任何点）。</summary>
+    private void UpdateWidthDots()
     {
-        if (sender is iNKORE.UI.WPF.Modern.Controls.ToggleSwitch ts && Vm != null)
+        if (!_paletteReady)
+            return;
+        Border[] dots = PivotInk.SelectedIndex switch
         {
-            Vm.InkTool.IsInkToShapeEnabled = ts.IsOn;
-            // 两个页签的墨迹纠正开关状态互相同步（程序化赋同值不会再次触发 Toggled）
-            if (ToggleSwitchEnableInkToShapeHard is { } a) a.IsOn = ts.IsOn;
-            if (ToggleSwitchEnableInkToShapeSoft is { } b) b.IsOn = ts.IsOn;
-            SaveInkOptions();
+            0 => new[] { WidthDot3Hard, WidthDot7Hard, WidthDot10Hard, WidthDot15Hard, WidthDot25Hard },
+            1 => new[] { WidthDot3Soft, WidthDot7Soft, WidthDot10Soft, WidthDot15Soft, WidthDot25Soft },
+            _ => new[] { WidthDot3Highlighter, WidthDot7Highlighter, WidthDot10Highlighter, WidthDot15Highlighter, WidthDot25Highlighter }
+        };
+        double value = PivotInk.SelectedIndex switch
+        {
+            0 => InkWidthSliderHard.Value,
+            1 => InkWidthSliderSoft.Value,
+            _ => InkHighlighterWidthSlider.Value
+        };
+        var accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Vm?.Settings.AccentColor ?? "#005FB0"));
+        for (int i = 0; i < dots.Length; i++)
+            dots[i].BorderBrush = Math.Abs(value - WidthSteps[i]) < 0.01 ? accent : Brushes.Transparent;
+    }
+
+    // ────────── 墨迹预览（真实 InkCanvas 双波笔迹）──────────
+
+    /// <summary>按当前活动页签重绘预览笔迹（颜色/粗细/荧光笔不透明度跟随 VM）。</summary>
+    private void RefreshInkPreview()
+    {
+        if (!_paletteReady || Vm is not { } vm)
+            return;
+        var wave = BuildWavePoints();
+        var da = CreatePreviewAttributes(vm.InkTool);
+        PreviewInkHard.Strokes.Clear();
+        PreviewInkSoft.Strokes.Clear();
+        PreviewInkHighlighter.Strokes.Clear();
+        var canvas = PivotInk.SelectedIndex switch
+        {
+            0 => PreviewInkHard,
+            1 => PreviewInkSoft,
+            _ => PreviewInkHighlighter
+        };
+        UpdatePreviewCanvas(canvas, wave, da);
+    }
+
+    /// <summary>预览波形采样（300×60 坐标系，一上一下，左右端微差）。</summary>
+    private static Point[] BuildWavePoints()
+    {
+        Point p0 = new(10, 36), c1 = new(50, 6), c2 = new(90, 0), p1 = new(150, 30),
+              c3 = new(210, 60), c4 = new(250, 58), p2 = new(290, 24);
+        var pts = new List<Point>(62);
+        for (int i = 0; i <= 30; i++)
+            pts.Add(CubicPoint(p0, c1, c2, p1, i / 30.0));
+        for (int i = 1; i <= 30; i++)
+            pts.Add(CubicPoint(p1, c3, c4, p2, i / 30.0));
+        return pts.ToArray();
+    }
+
+    private static Point CubicPoint(Point a, Point b, Point c, Point d, double t)
+    {
+        double u = 1 - t;
+        double x = u * u * u * a.X + 3 * u * u * t * b.X + 3 * u * t * t * c.X + t * t * t * d.X;
+        double y = u * u * u * a.Y + 3 * u * u * t * b.Y + 3 * u * t * t * c.Y + t * t * t * d.Y;
+        return new Point(x, y);
+    }
+
+    /// <summary>预览笔迹属性（与实际书写笔尖同源：毛笔斜椭圆/圆点，荧光笔竖矩形/椭圆，静态笔迹忽略压感）。</summary>
+    private static DrawingAttributes CreatePreviewAttributes(InkToolViewModel t)
+    {
+        var da = new DrawingAttributes { FitToCurve = true, IgnorePressure = true, StylusTip = StylusTip.Ellipse };
+        if (t.InkType == InkPenType.Highlighter)
+        {
+            var c = t.CurrentInkColor;
+            da.Color = Color.FromArgb(t.InkAlpha, c.R, c.G, c.B);
+            da.IsHighlighter = true;
+            da.StylusTipTransform = Matrix.Identity;
+            da.Height = Math.Min(30 + t.InkWidth * 2, 30);
+            if (t.HighlighterInkStyleEnabled)
+            {
+                da.StylusTip = StylusTip.Rectangle;
+                da.Width = da.Height / 2;
+            }
+            else
+            {
+                da.Width = da.Height;
+            }
         }
+        else
+        {
+            da.Color = t.CurrentInkColor;
+            da.IsHighlighter = false;
+            da.StylusTip = StylusTip.Ellipse;
+            if (t.BrushInkStyleEnabled)
+            {
+                Matrix tip = Matrix.Identity;
+                tip.Scale(InkToolViewModel.BrushTipSquash, 1.0);
+                tip.Rotate(InkToolViewModel.BrushTipAngleDeg);
+                da.StylusTipTransform = tip;
+            }
+            else
+            {
+                da.StylusTipTransform = Matrix.Identity;
+            }
+            da.Width = t.InkWidth / 2;
+            da.Height = t.InkWidth / 2;
+        }
+        return da;
+    }
+
+    /// <summary>把波形点按画布实际尺寸缩放（留 6px 上下内边距保持波形起伏）。</summary>
+    private static void UpdatePreviewCanvas(InkCanvas canvas, Point[] wave, DrawingAttributes da)
+    {
+        double w = canvas.ActualWidth > 1 ? canvas.ActualWidth : 280;
+        double h = canvas.ActualHeight > 1 ? canvas.ActualHeight : 64;
+        const double yPad = 6;
+        double sx = w / 300.0;
+        double sy = (h - yPad * 2) / 60.0;
+        var points = new StylusPointCollection();
+        foreach (var p in wave)
+            points.Add(new StylusPoint(p.X * sx, yPad + p.Y * sy));
+        canvas.Strokes.Add(new Stroke(points, da));
+    }
+
+    // ────────── 自定义取色（复用设置页取色浮窗）──────────
+
+    private ColorPickerWindow? _penColorPickerWindow;
+    private DateTime _penColorPickerClosedAt;
+    private bool _penColorPickerOpen;
+
+    /// <summary>光谱圆点击：打开/关闭取色浮窗；拖动取色即时更新预览，关闭时保存。</summary>
+    private void PenColorCustom_MouseUp(object sender, MouseButtonEventArgs e)
+    {
+        if (Vm is not { } vm)
+            return;
+        if (_penColorPickerWindow is { IsVisible: true })
+        {
+            _penColorPickerWindow.Close();
+            return;
+        }
+        if ((DateTime.UtcNow - _penColorPickerClosedAt).TotalMilliseconds < 300)
+            return;
+        var panel = new ColorPickerPanel();
+        panel.SetColor(vm.InkTool.CustomPenColor);
+        panel.SetRecentColors(vm.Settings.RecentInkColors);
+        panel.ColorChanged += c =>
+        {
+            vm.InkTool.SetCustomInkColor(c);
+            vm.InkTool.SetActiveTool(InkToolMode.Pen);
+            UpdateCustomColorCenters();
+            UpdateInkColorCheckmarks(InkToolViewModel.CustomColorIndex);
+            RefreshInkPreview();
+        };
+        var window = new ColorPickerWindow(panel);
+        window.Closed += (_, _) =>
+        {
+            _penColorPickerOpen = false;
+            _penColorPickerClosedAt = DateTime.UtcNow;
+            _penColorPickerWindow = null;
+            RecordRecentInkColor(vm);
+            SaveInkOptions();
+        };
+        _penColorPickerWindow = window;
+        _penColorPickerOpen = true;
+        window.ShowNear(sender as FrameworkElement ?? this, Window.GetWindow(this));
+    }
+
+    /// <summary>关闭取色窗时记录当前自定义色：去重置顶，最多保留 8 个（与设置页最近强调色同款）。</summary>
+    private static void RecordRecentInkColor(MainViewModel vm)
+    {
+        var c = vm.InkTool.CustomPenColor;
+        var hex = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
+        var recent = vm.Settings.RecentInkColors ??= new();
+        recent.RemoveAll(x => string.Equals(x, hex, StringComparison.OrdinalIgnoreCase));
+        recent.Insert(0, hex);
+        if (recent.Count > 8)
+            recent.RemoveRange(8, recent.Count - 8);
+    }
+
+    /// <summary>多指书写开关（三页签共享）：写 VM → 三开关互同步 → 持久化（菜单保持打开）。</summary>
+    private void MultiFingerToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_paletteReady || _syncingInkToggles) return;
+        if (sender is not iNKORE.UI.WPF.Modern.Controls.ToggleSwitch ts || Vm is not { } vm)
+            return;
+        bool on = ts.IsOn;
+        vm.InkTool.IsMultiFingerInk = on;
+        _syncingInkToggles = true;
+        ToggleSwitchMultiFingerHard.IsOn = on;
+        ToggleSwitchMultiFingerSoft.IsOn = on;
+        ToggleSwitchMultiFingerHighlighter.IsOn = on;
+        _syncingInkToggles = false;
+        SaveInkOptions();
+    }
+
+    /// <summary>墨迹纠正开关（硬笔/软笔，全局共享）：写 VM → 两开关互同步 → 持久化（菜单保持打开）。</summary>
+    private void InkToShapeToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (!_paletteReady || _syncingInkToggles) return;
+        if (sender is not iNKORE.UI.WPF.Modern.Controls.ToggleSwitch ts || Vm is not { } vm)
+            return;
+        bool on = ts.IsOn;
+        vm.InkTool.IsInkToShapeEnabled = on;
+        _syncingInkToggles = true;
+        ToggleSwitchInkToShapeHard.IsOn = on;
+        ToggleSwitchInkToShapeSoft.IsOn = on;
+        _syncingInkToggles = false;
+        SaveInkOptions();
     }
 
     /// <summary>Pivot「硬笔/软笔/荧光笔」页签切换：VM 换入对应类型记忆的选项（压感随软/硬笔联动），
@@ -1088,7 +1383,7 @@ public void ApplyFloatBarText(bool show)
             return;
         vm.InkTool.SwitchInkType((InkPenType)PivotInk.SelectedIndex);
         SyncActiveTabControls();
-        ApplyThemeToPalette();
+        ApplyPaletteColors();
         SaveInkOptions();
     }
 

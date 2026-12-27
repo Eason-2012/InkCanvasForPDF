@@ -76,9 +76,17 @@ namespace InkCanvasForPDF.Board
                 Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FlyInBoardEraserPalette));
             // 滑动清空滑块回弹变换（拖动/回弹动画统一作用于该 Transform，照 PDF InkToolBar 构造器）
             BoardClearInkThumb.RenderTransform = _boardClearInkTransform;
+            // 墨迹预览尺寸变化（Popup 首次布局/窗口缩放）→ 按新尺寸重建笔迹
+            BoardPreviewInkHard.SizeChanged += (_, _) => RefreshBoardInkPreview();
+            BoardPreviewInkSoft.SizeChanged += (_, _) => RefreshBoardInkPreview();
+            BoardPreviewInkHighlighter.SizeChanged += (_, _) => RefreshBoardInkPreview();
             // 橡皮菜单页签/粗细回填统一在 Loaded 的 RestoreMenuControlsFromSettings 中完成（画板自有记忆，与 PDF 独立）
             // 图形面板提示文字与选中高亮随主题刷新；Loaded 先按当前主题设一次初值
-            Loaded += (_, _) => ApplyShapeHintColor();
+            Loaded += (_, _) =>
+            {
+                ApplyShapeHintColor();
+                inkCanvas.Controller.AttachOverlay();   // 幂等：首次 Loaded 时挂渲染宿主（独立渲染线程 / 失败回退 UI 线程）
+            };
             ThemeService.ThemeChanged += () =>
             {
                 ApplyShapeHintColor();
@@ -145,6 +153,7 @@ namespace InkCanvasForPDF.Board
             BoardPivotInk.SelectedIndex = boardInkType;
             // 粗细/不透明度滑块回读（ICA MW_SettingsToLoad.cs:398-401 同款；粗细滑块显示值 = InkWidth ×2）
             SyncBoardInkControls();
+            ApplyBoardPaletteColors();   // 固定色板/光谱中心色/勾标按当前记忆重绘
             // 橡皮菜单页签/粗细回读（画板自有记忆，与 PDF 完全独立）
             forcePointEraser = !Settings.Canvas.EraserModeByStrokeSetting;
             _syncingBoardEraser = true;
@@ -168,13 +177,15 @@ namespace InkCanvasForPDF.Board
                 Settings.Canvas.LastPenKind = Math.Clamp(v1, 0, 2);
             if (viewState.TryGetValue("board_pen_color", out var k2)
                 && int.TryParse(k2, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v2))
-                Settings.Canvas.PenColor = v2;
+                Settings.Canvas.PenColor = NormalizeBoardLegacyColor(v2);
             if (viewState.TryGetValue("board_pen_width", out var k3)
                 && double.TryParse(k3, NumberStyles.Float, CultureInfo.InvariantCulture, out var v3))
                 Settings.Canvas.PenWidth = v3;
             if (viewState.TryGetValue("board_hl_color", out var k4)
                 && int.TryParse(k4, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v4))
-                Settings.Canvas.HighlighterColor = v4;
+                Settings.Canvas.HighlighterColor = NormalizeBoardLegacyColor(v4);
+            if (viewState.TryGetValue("board_custom_color", out var kc) && IsValidBoardHex(kc))
+                Settings.Canvas.CustomPenColor = kc.ToUpperInvariant();
             if (viewState.TryGetValue("board_hl_width", out var k5)
                 && double.TryParse(k5, NumberStyles.Float, CultureInfo.InvariantCulture, out var v5))
                 Settings.Canvas.HighlighterWidth = v5;
@@ -228,7 +239,8 @@ namespace InkCanvasForPDF.Board
         /// 播 150ms 滑出动画后真正关闭）。</summary>
         public void CloseMenusOnDeactivate()
         {
-            PopupFlyAnimator.FlyOut(BoardPenPalettePopup, BoardPenPalette);
+            if (!_boardPenColorPickerOpen)   // 自定义取色窗打开期间主窗口失焦属预期，保留墨迹菜单不关
+                PopupFlyAnimator.FlyOut(BoardPenPalettePopup, BoardPenPalette);
             PopupFlyAnimator.FlyOut(BoardGesturePopup, BoardTwoFingerGestureBorder);
             PopupFlyAnimator.FlyOut(BoardShapePalette, BoardBorderDrawShape);
             PopupFlyAnimator.FlyOut(BoardEraserPalette, BoardEraserPaletteRoot);
@@ -364,8 +376,9 @@ namespace InkCanvasForPDF.Board
 
             // 手势设置全部由用户记忆：进入画板不再自动开关多指书写/双指平移等任何选项。
 
-            CheckColorTheme(true);   // ICA 进入画板末尾调用：定黑板底色 + 亮系色板
-            SyncBoardInkControls();  // 回填墨迹菜单滑块/下拉框（按恢复的类型记忆值）
+            CheckColorTheme(true);   // ICA 进入画板末尾调用：定黑板底色 + 色板/勾标/预览
+            SyncBoardInkControls();  // 回填墨迹菜单滑块/不透明度/档位点/预览（按恢复的类型记忆值）
+            ApplyBoardPaletteColors();
         }
 
         /// <summary>退出画板：本槽位墨迹存档并清屏，收起三条 BoardBar 与黑板底。</summary>
@@ -446,10 +459,6 @@ namespace InkCanvasForPDF.Board
 
         /// <summary>画笔光标开关（主设置 isShowCursor；由 MainWindow 注入，替代黑板本地 ICA Settings.Canvas.IsShowCursor）。</summary>
         public bool PenCursorEnabled { get; set; } = false;
-
-        /// <summary>画板当前是否处于橡皮（强制橡皮或画布为面积擦/墨迹擦），供全局触摸光标判定。</summary>
-        public bool IsEraserActive =>
-            forceEraser || inkCanvas.EditingMode is InkCanvasEditingMode.EraseByPoint or InkCanvasEditingMode.EraseByStroke;
 
         /// <summary>按当前开关与编辑模式重放光标（设置变更即时生效）。</summary>
         public void ApplyPenCursor() => ApplyInkCursor();

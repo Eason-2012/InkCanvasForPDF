@@ -55,11 +55,6 @@ internal sealed class InkCircleCursor : IDisposable
         });
     }
 
-    /// <summary>全透明光标：触摸输入时替代系统触摸指针（仍占位但不可见）。
-    /// 尺寸固定 16 DIP（不可见，仅规避过小位图的渲染边界），空绘制即全透明。</summary>
-    public static InkCircleCursor? CreateInvisible(double dpiScale) =>
-        Create(16, 16, dpiScale, (_, _) => { });
-
     /// <summary>黑板擦光标：米白圆角矩形 + 灰描边 + 双竖条纹（38:56，自行绘制），
     /// 宽 = 擦除宽、高 = 宽 × 56/38，可见外缘恰好 = 擦除矩形。</summary>
     public static InkCircleCursor? CreateEraserBoard(double widthDips, double dpiScale)

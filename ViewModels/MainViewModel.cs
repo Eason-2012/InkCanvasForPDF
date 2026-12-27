@@ -494,7 +494,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         InkTool.IsStrokeEraser = Settings.EraserModeByStrokeSetting;   // 橡皮模式（面积擦/墨迹擦）恢复
         // 恢复上次批注墨迹选项（LoadFromSettings：装入各类型记忆并按记忆页签类型装入活动值）
         InkTool.FitToCurve = Settings.IsFitToCurve;
-        InkTool.IsUselightThemeColor = Settings.UseLightThemeColor;
         InkTool.LoadFromSettings(Settings);
     }
 
@@ -800,10 +799,9 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Settings.InkType = Math.Clamp(Settings.DefaultPdfPenMode, 0, 2);
         Settings.PenColor = Settings.DefaultPdfPenColor;
         Settings.PenWidth = Math.Clamp(Settings.DefaultPdfPenWidth, 1, 30);
-        Settings.HighlighterColor = Settings.DefaultPdfHighlighterColor;
+        Settings.HighlighterColor = InkToolViewModel.NormalizeLegacyHighlighterColor(Settings.DefaultPdfHighlighterColor);
         Settings.HighlighterWidth = Math.Clamp(Settings.DefaultPdfHighlighterWidth, 1, 30);
         Settings.InkAlpha = Math.Clamp(Settings.DefaultPdfHighlighterAlpha, 20, 240);
-        Settings.UseLightThemeColor = Settings.DefaultPdfColorLightTheme;
         Settings.IsMultiFingerInkEnabled = Settings.DefaultPdfMultiFinger;
         Settings.EraserSizeSetting = Math.Clamp(Settings.DefaultPdfEraserSize, 1, 30);
         Settings.EraserModeByStrokeSetting = Settings.DefaultPdfEraserMode == 1;
@@ -827,15 +825,15 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
             Settings.PenWidth = v3;
         if (viewState.TryGetValue("pdf_hl_color", out var s4)
             && int.TryParse(s4, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v4))
-            Settings.HighlighterColor = v4;
+            Settings.HighlighterColor = InkToolViewModel.NormalizeLegacyHighlighterColor(v4);
         if (viewState.TryGetValue("pdf_hl_width", out var s5)
             && double.TryParse(s5, NumberStyles.Float, CultureInfo.InvariantCulture, out var v5))
             Settings.HighlighterWidth = v5;
         if (viewState.TryGetValue("pdf_ink_alpha", out var s6)
             && int.TryParse(s6, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v6))
             Settings.InkAlpha = v6;
-        if (viewState.TryGetValue("pdf_palette_light", out var s7))
-            Settings.UseLightThemeColor = s7 == "1";
+        if (viewState.TryGetValue("pdf_pen_custom_color", out var s7) && !string.IsNullOrWhiteSpace(s7))
+            Settings.CustomPenColor = s7;
         if (viewState.TryGetValue("pdf_multi_finger", out var s8))
             Settings.IsMultiFingerInkEnabled = s8 == "1";
         if (viewState.TryGetValue("pdf_eraser_size", out var s9)
@@ -846,7 +844,6 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         InkTool.EraserSize = InkToolViewModel.EraserSizeFromSlider(Settings.EraserSizeSetting);   // 橡皮粗细 → 实际直径
         InkTool.IsStrokeEraser = Settings.EraserModeByStrokeSetting;   // 橡皮模式（面积擦/墨迹擦）
-        InkTool.IsUselightThemeColor = Settings.UseLightThemeColor;
         InkTool.LoadFromSettings(Settings);   // 装入各类型记忆并按记忆页签装入活动值
     }
 

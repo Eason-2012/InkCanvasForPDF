@@ -64,7 +64,7 @@ namespace InkCanvasForPDF.Board
         private bool CanPauseTriggerBoard()
             => !isInMultiTouchMode
                && drawingShapeMode == 0
-               && inkColor <= 100   // 荧光笔不参与
+               && boardInkType != 2   // 荧光笔不参与
                && (inkCanvas.EditingMode == InkCanvasEditingMode.Ink
                    || inkCanvas.EditingMode == InkCanvasEditingMode.None);   // 数位笔=Ink（内建管线），触摸=None（自绘管线）
 

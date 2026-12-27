@@ -1033,11 +1033,25 @@
                                         Height="30"
                                         Padding="0"
                                         Background="{DynamicResource FloatBarBackground}"
+                                        Click="BtnColorPink_Click">
+                                        <Border
+                                            Width="16"
+                                            Height="16"
+                                            Background="#FA61AE"
+                                            BorderBrush="{DynamicResource FloatBarBorderBrush}"
+                                            BorderThickness="1.5"
+                                            CornerRadius="100" />
+                                    </Button>
+                                    <Button
+                                        Width="30"
+                                        Height="30"
+                                        Padding="0"
+                                        Background="{DynamicResource FloatBarBackground}"
                                         Click="BtnColorRed_Click">
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#dc2626"
+                                            Background="#FF1000"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -1051,7 +1065,7 @@
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#ea580c"
+                                            Background="#F97316"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -1065,7 +1079,7 @@
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#eab308"
+                                            Background="#FFC510"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -1079,21 +1093,7 @@
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#16a34a"
-                                            BorderBrush="{DynamicResource FloatBarBorderBrush}"
-                                            BorderThickness="1.5"
-                                            CornerRadius="100" />
-                                    </Button>
-                                    <Button
-                                        Width="30"
-                                        Height="30"
-                                        Padding="0"
-                                        Background="{DynamicResource FloatBarBackground}"
-                                        Click="BtnColorTeal_Click">
-                                        <Border
-                                            Width="16"
-                                            Height="16"
-                                            Background="#0d9488"
+                                            Background="#00D707"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -1107,7 +1107,7 @@
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#2563eb"
+                                            Background="#004EA7"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
@@ -1117,11 +1117,11 @@
                                         Height="30"
                                         Padding="0"
                                         Background="{DynamicResource FloatBarBackground}"
-                                        Click="BtnColorPink_Click">
+                                        Click="BtnColorPurple_Click">
                                         <Border
                                             Width="16"
                                             Height="16"
-                                            Background="#c72ec7"
+                                            Background="#A2208F"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"
                                             BorderThickness="1.5"
                                             CornerRadius="100" />
