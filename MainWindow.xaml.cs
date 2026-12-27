@@ -105,7 +105,7 @@ public partial class MainWindow : Window
     private readonly HashSet<int> _dirtyThumbPages = new();               // 待刷新缩略图的页号（0-based，墨迹变更去抖）
     private DispatcherTimer? _thumbInkTimer;
     private InkCircleCursor? _inkCursor;                                                    // 自定义墨迹光标（橡皮=黑板擦 / 批注笔尖=与笔尖同形，消除"小一圈"）
-    private TouchCursorHider? _touchCursorHider;   // 触控无光标：默认/手形光标 → 空白光标（调试阶段鼠标同样生效）
+    private TouchCursorHider? _touchCursorHider;   // 触控无光标：触摸输入时默认/手形光标 → 空白光标（鼠标保持原光标）
     private double _inkCursorWidth;                                                         // 当前光标宽（屏幕 DIP），变化 ≥0.01 才重建
     private double _inkCursorHeight;                                                        // 当前光标高（屏幕 DIP，荧光笔竖长方形宽高不等）
     private bool _inkCursorIsRect;                                                          // 当前光标是否矩形笔尖（缓存键之一）
@@ -172,8 +172,8 @@ public partial class MainWindow : Window
         SettingsView.HighlighterInkStyleChanged += enabled =>      // 荧光笔墨迹样式即时同步画板笔尖
             Board.ApplyHighlighterInkStyle(enabled);
         Board.ApplyHighlighterInkStyle(_viewModel.Settings.HighlighterInkStyleEnabled);   // 启动即同步一次
-        // 触控无光标：默认箭头/手形光标替换为空白光标（Cursors.None），自定义光标（笔尖/黑板擦/钢笔）保持；
-        // 判定只看最终生效光标本身，不按工具/模式判定；调试阶段不区分来源，鼠标也替换为空白光标。
+        // 触控无光标：仅触摸输入时把默认箭头/手形光标替换为空白光标（Cursors.None），自定义光标（笔尖/黑板擦/钢笔）保持；
+        // 判定只看最终生效光标本身，不按工具/模式判定；真实鼠标输入保持原光标。
         _touchCursorHider = new TouchCursorHider(this);
         Closed += (_, _) =>
         {
