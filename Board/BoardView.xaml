@@ -2020,12 +2020,11 @@
                                 BorderThickness="1"
                                 CornerRadius="3">
                                 <Grid Margin="5">
-                                    <!--  居中微调：加页图标在本按钮内左偏 2px（ICA 原生缺陷），用 4px 左外边距推回中心  -->
+                                    <!--  按要求左移 2px：去掉原 4px 左边距补偿（居中布局下 4px 边距 = 视觉右移 2px）  -->
                                     <ui:FontIcon
                                         x:Name="BtnBoardAddPage"
                                         Width="26"
                                         Height="26"
-                                        Margin="4,0,0,0"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2061,6 +2060,7 @@
                                     <ui:FontIcon
                                         Width="26"
                                         Height="26"
+                                        Margin="4,0,0,0"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2119,6 +2119,7 @@
                                         x:Name="BoardLeftPannelNextPage1"
                                         Width="26"
                                         Height="26"
+                                        Margin="4,0,0,0"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2130,6 +2131,7 @@
                                         x:Name="BoardLeftPannelNextPage2"
                                         Width="0"
                                         Height="26"
+                                        Margin="4,0,0,0"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"

@@ -95,6 +95,8 @@ namespace InkCanvasForPDF.Board
             // 在绘点采集：双指停墨保留时用它重建被 WPF 丢弃的湿墨
             _inkTrace = new InkTraceCollector(inkCanvas);
             RefreshTimePressureArmed();
+            // 画板工具栏遮挡区随布局/缩放/显示隐藏变化刷新（防触摸点击工具栏按钮时画布落墨）
+            LayoutUpdated += (_, _) => UpdateBoardBarInputBlockRects();
         }
 
         /// <summary>把「时间笔锋是否可用」（样式=时间笔锋 + 画笔档位 + 非荧光笔 + 书写模式）与压感开关/长满时间

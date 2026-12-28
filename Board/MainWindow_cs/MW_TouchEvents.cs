@@ -416,8 +416,41 @@ namespace InkCanvasForPDF.Board
                 e.Cancel = true;
         }
 
+        /// <summary>刷新三条画板工具栏在 inkCanvas 坐标系下的遮挡矩形（UI 线程布局变化时调用）；
+        /// 落点在此区域内不播湿墨/不落干墨（防点击工具栏按钮时画布落墨），按钮本身点击不受影响。</summary>
+        private void UpdateBoardBarInputBlockRects()
+        {
+            var rects = new List<Rect>(3);
+            foreach (var vb in new[] { ViewboxBlackboardLeftSide, ViewboxBlackboardCenterSide, ViewboxBlackboardRightSide })
+            {
+                if (vb.Visibility != Visibility.Visible || vb.ActualWidth < 1 || vb.ActualHeight < 1)
+                    continue;
+                try
+                {
+                    rects.Add(vb.TransformToVisual(inkCanvas)
+                                .TransformBounds(new Rect(0, 0, vb.ActualWidth, vb.ActualHeight)));
+                }
+                catch { }   // 视觉未挂接/变换不可用：忽略该条
+            }
+            inkCanvas.Controller.SetInputBlockRects(rects.Count == 0 ? null : rects.ToArray());
+        }
+
+        /// <summary>笔/触摸提升 Stylus 到达画布时：落点在工具栏遮挡区内则拦截（不进入画布书写）。</summary>
+        private void inkCanvas_PreviewStylusDown(object sender, StylusDownEventArgs e)
+        {
+            Point pos = e.GetPosition(inkCanvas);
+            if (inkCanvas.Controller.IsPointBlocked(pos.X, pos.Y))
+                e.Handled = true;
+        }
+
         private void inkCanvas_PreviewTouchDown(object sender, TouchEventArgs e)
         {
+            Point touchPos = e.GetTouchPoint(inkCanvas).Position;
+            if (inkCanvas.Controller.IsPointBlocked(touchPos.X, touchPos.Y))
+            {
+                e.Handled = true;   // 落点在画板工具栏上：本事件已路由到画布，拦截不再进入书写/手势
+                return;
+            }
             // 手掌不计入双指手势集合（对齐 PDF）：否则手掌落屏会误触发停墨/丢弃在写笔画或模式覆盖
             if (IsPalmTouchBoard(e))
                 return;

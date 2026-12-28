@@ -43,6 +43,10 @@ internal sealed class TimePressurePlugIn : StylusPlugIn
             _active.Remove(id);
         }
         _active[id] = rawStylusInput.TabletDeviceId;
+        // 画板工具栏等上层 UI 遮挡区：只登记不采集（按钮点击照常，但不在画布上出湿墨/提交干墨）
+        StylusPointCollection downPoints = rawStylusInput.GetStylusPoints();
+        if (downPoints.Count > 0 && _controller.IsPointBlocked(downPoints[0].X, downPoints[0].Y))
+            return;
         // 未接收集的设备（多指书写关闭时的第二触点/手掌）只登记、不采集——绝不写入他人会话
         if (!_controller.ShouldCollect(id, rawStylusInput.TabletDeviceId))
             return;
@@ -357,6 +361,9 @@ internal sealed class TimePressureDynamicRenderer : DynamicRenderer
     {
         if (_controller.CollectArmed || _controller.ShieldArmed)
             return;
+        // 落点在画板工具栏等上层 UI 遮挡区内：不画默认湿墨（防点击按钮时画布落墨）
+        if (stylusPoints.Count > 0 && _controller.IsPointBlocked(stylusPoints[0].X, stylusPoints[0].Y))
+            return;
         base.OnDraw(drawingContext, stylusPoints, geometry, fillBrush);
     }
 }
@@ -395,6 +402,24 @@ public sealed class TimePressureController
     private volatile bool _collectArmed;      // 时间笔锋（主设备）武装
     private volatile bool _shieldArmed;       // 硬笔 0/1 屏蔽压感（主设备）武装
     private volatile bool _selfDrawAllDevices;// 全部设备由叠加层自绘（多指书写/多触摸）
+    private volatile Rect[]? _inputBlockRects; // 上层 UI 遮挡区（画板工具栏等，inkCanvas 坐标）：落点命中不采湿墨/不画湿墨
+
+    /// <summary>设置上层 UI 遮挡区（UI 线程整体替换不可变数组，笔/渲染线程只读）。</summary>
+    public void SetInputBlockRects(Rect[]? rects) => _inputBlockRects = rects;
+
+    /// <summary>该点是否落在上层 UI 遮挡区（如画板工具栏）：命中则不建会话、不画湿墨，避免点击按钮时画布落墨。</summary>
+    public bool IsPointBlocked(double x, double y)
+    {
+        Rect[]? rects = _inputBlockRects;
+        if (rects == null)
+            return false;
+        for (int i = 0; i < rects.Length; i++)
+        {
+            if (rects[i].Contains(x, y))
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>湿墨渲染配置快照（UI 线程写入、渲染线程读取；不可变对象整体替换，避免跨线程读画布 DA）。</summary>
     private sealed class WetRenderConfig

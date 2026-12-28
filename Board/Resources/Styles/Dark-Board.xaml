@@ -4,7 +4,8 @@
     <!-- 栏体画刷不带透明度：不透明度由 ApplyBoardBarLayout 克隆本地覆盖画刷控制（图标/文字/选中高亮保持实心） -->
     <SolidColorBrush x:Key="BoardBarBackground" Color="Black" />
     <SolidColorBrush x:Key="BoardBarTitleBackground" Opacity="0.5" Color="#2156c9" />
-    <SolidColorBrush x:Key="BoardBarBorderBrush" Opacity="0.6" Color="White" />
+    <!-- 画板工具栏去描边/分割线：原白色 0.6 线全部置透明（与浅色主题一致） -->
+    <SolidColorBrush x:Key="BoardBarBorderBrush" Color="Transparent" />
     <SolidColorBrush x:Key="BoardBarForeground" Color="White" />
     <Color x:Key="BoardBarForegroundColor">#FFcccccc</Color>
 

@@ -42,6 +42,8 @@ namespace InkCanvasForPDF.Board
             // 触摸点外关闭：触摸/笔事件被 InkCanvas 处理后会抑制"触摸→鼠标"提升，PreviewMouseDown 收不到，
             // 故必须另挂 PreviewTouchDown（handledEventsToo 同理接管已被处理的触摸）。
             AddHandler(UIElement.PreviewTouchDownEvent, (EventHandler<TouchEventArgs>)BoardOutsideTouchCloseHandler, true);
+            // 笔/触摸提升 Stylus 落到工具栏遮挡区时拦截画布落墨（防点击工具栏按钮同时在画布上出墨）
+            inkCanvas.PreviewStylusDown += inkCanvas_PreviewStylusDown;
 
             // FlyIn 在 Popup.Opened 后经 Dispatcher（Loaded 优先级）再启动：Popup 首次打开时子树尚未完成
             // 加载/呈现，若在 IsOpen=true 同帧启动 Storyboard，150ms 时钟已走，等首帧呈现动画已过半。
