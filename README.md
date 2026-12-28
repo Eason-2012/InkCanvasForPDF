@@ -44,3 +44,6 @@
 <img width="1366" height="728" alt="image" src="https://github.com/user-attachments/assets/5b08f420-1813-4331-8de5-ecfe0135b248" />
 <img width="1366" height="728" alt="image" src="https://github.com/user-attachments/assets/b2ba53fb-96fe-4699-b0ee-0178de43c0a7" />
 <img width="1366" height="728" alt="image" src="https://github.com/user-attachments/assets/cdb6c282-07db-48f6-9874-2a5aca854c6b" />
+
+#### ⭐星标历史
+[![Star History](https://repostars.dev/api/embed?repo=Eason-2012/InkCanvasForPDF&theme=neon&style=steps)](https://www.repostars.dev/?repos=Eason-2012/InkCanvasForPDF&theme=neon&style=steps)
