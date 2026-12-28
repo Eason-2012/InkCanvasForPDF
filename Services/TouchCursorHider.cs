@@ -6,8 +6,9 @@ using System.Windows.Interop;
 
 namespace InkCanvasForPDF.Services;
 
-/// <summary>触控无光标：只按 WPF 解析出的最终光标判定——默认箭头（null / Arrow）与手形（Hand）
-/// 替换为空白光标（Cursors.None），其余光标（自定义笔尖 / 黑板擦 / 系统钢笔 / 十字等）保持。
+/// <summary>触控无光标：只按 WPF 解析出的最终光标判定——默认箭头（null / Arrow）、手形（Hand）
+/// 以及关闭"画笔光标"后的笔尖形状光标（圆点/矩形/斜椭圆，InkCircleCursor.LastPenTipCursor）
+/// 替换为空白光标（Cursors.None），其余光标（黑板擦 / 系统钢笔 / 十字等）保持。
 /// 仅触摸屏输入生效：最近一次输入为触摸/笔时替换，真实鼠标输入保持原光标。
 /// 用进程级 UIElement 类处理器挂 Mouse.QueryCursor 冒泡事件（覆盖主窗口、Popup 浮层、独立窗口等一切元素）；
 /// 标题栏等 WindowChrome 非客户区（HTCAPTION）不触发 QueryCursor，由窗口消息钩子 WM_SETCURSOR 补空白光标。</summary>
@@ -87,7 +88,8 @@ internal sealed class TouchCursorHider : IDisposable
     {
         if (s_current == null || s_current._disposed || !s_current._lastInputFromTouch)
             return;
-        if (e.Cursor == null || ReferenceEquals(e.Cursor, Cursors.Arrow) || ReferenceEquals(e.Cursor, Cursors.Hand))
+        if (e.Cursor == null || ReferenceEquals(e.Cursor, Cursors.Arrow) || ReferenceEquals(e.Cursor, Cursors.Hand)
+            || ReferenceEquals(e.Cursor, InkCircleCursor.LastPenTipCursor))
             e.Cursor = Cursors.None;
     }
 

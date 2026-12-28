@@ -451,6 +451,7 @@ namespace InkCanvasForPDF.Board
         // ICA L1286-1293：触摸抬手 → 走鼠标抬手收尾（触摸擦除的提交入口）；全部手指抬起后复位形状等待标志
         private void Main_Grid_TouchUp(object sender, TouchEventArgs e)
         {
+            EndBoardPalmErase(e.TouchDevice.Id);   // 手掌擦除结束兜底（幂等；主出口在 PreviewTouchUp）
             if (drawingShapeMode != 0)
                 ScheduleBoardShapeFinish(sender);   // 形状收尾可能弹窗：延后到触摸路由结束之后
             else
@@ -492,6 +493,14 @@ namespace InkCanvasForPDF.Board
         // ICA MW_ShapeDrawing.cs:471-500（触摸移动：形状分支 + 临时笔画预览）
         private void inkCanvas_TouchMove(object sender, TouchEventArgs e)
         {
+            // 多触摸自绘模式手掌手动擦除：逐段擦除后直接返回（不参与形状预览/书写移动）
+            if (_boardPalmManualLastPoint.TryGetValue(e.TouchDevice.Id, out Point palmLast))
+            {
+                Point cur = e.GetTouchPoint(inkCanvas).Position;
+                EraseBoardPalmSegment(palmLast, cur, _palmEraseWidth);
+                _boardPalmManualLastPoint[e.TouchDevice.Id] = cur;
+                return;
+            }
             if (isSingleFingerDragMode) return;
             if (drawingShapeMode != 0)
             {

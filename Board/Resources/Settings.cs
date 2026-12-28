@@ -27,7 +27,7 @@ namespace InkCanvasForPDF.Board
         [JsonPropertyName("penKind")]
         public int PenKind { get; set; } = 0;   // 0=硬笔 1=软笔 2=荧光笔
         [JsonPropertyName("penWidth")]
-        public double PenWidth { get; set; } = 2.5;   // = 滑块值一半（滑块 5）
+        public double PenWidth { get; set; } = 3.5;   // = 滑块值一半（滑块 7）
         [JsonPropertyName("highlighterWidth")]
         public double HighlighterWidth { get; set; } = 2.5;
         [JsonPropertyName("highlighterAlpha")]

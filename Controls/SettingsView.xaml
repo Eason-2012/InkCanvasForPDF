@@ -401,7 +401,7 @@
                                     <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
                                                Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
                                                TextAlignment="Right">
-                                        <Run x:Name="DefaultPdfPenWidthValue" Text="5"/>
+                                        <Run x:Name="DefaultPdfPenWidthValue" Text="7"/>
                                     </TextBlock>
                                     <Slider x:Name="SliderDefaultPdfPenWidth"
                                             IsMoveToPointEnabled="True"
@@ -598,7 +598,7 @@
                                     <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="16"
                                                Foreground="{DynamicResource ToolbarForegroundBrush}" Margin="12,0,0,0" MinWidth="40"
                                                TextAlignment="Right">
-                                        <Run x:Name="DefaultBoardPenWidthValue" Text="5"/>
+                                        <Run x:Name="DefaultBoardPenWidthValue" Text="7"/>
                                     </TextBlock>
                                     <Slider x:Name="SliderDefaultBoardPenWidth"
                                             IsMoveToPointEnabled="True"

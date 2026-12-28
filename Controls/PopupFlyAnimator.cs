@@ -17,24 +17,28 @@ public static class PopupFlyAnimator
     private static readonly Duration Duration = TimeSpan.FromMilliseconds(150);
     private static readonly Dictionary<Popup, Storyboard> Running = new();   // 每个 Popup 至多一个动画
     private static readonly HashSet<Popup> Closing = new();                   // 滑出中标志
+    private static readonly Dictionary<Popup, bool> FromAbove = new();        // 该 Popup 上次 FlyIn 的方向（顶部工具栏=向下飞出）
 
     /// <summary>该 Popup 是否处于滑出动画中（toggle 分支据此中止并重开，避免死点）。</summary>
     public static bool IsClosing(Popup popup) => Closing.Contains(popup);
 
-    /// <summary>滑入。停掉该 Popup 残留动画，预设初态（整块在终点下方）并播 150ms EaseOut。
+    /// <summary>滑入。停掉该 Popup 残留动画，预设初态（整块在终点下方；fromAbove 时在终点上方）并播 150ms EaseOut。
+    /// fromAbove：工具栏在顶部时面板向下展开（初态 -h → 0）；默认 false 保持旧行为（+h → 0）。
     /// 由 Popup.Opened 经 Dispatcher（Loaded 优先级）调用：布局已完成、首帧未呈现，ActualHeight 可用。</summary>
-    public static void FlyIn(Popup popup, FrameworkElement root)
+    public static void FlyIn(Popup popup, FrameworkElement root, bool fromAbove = false)
     {
         Stop(popup);
         EnsureMeasured(root);   // 首开时子树可能尚未布局：先取真实高度，避免 SlideDistance 退化为 10px 兜底
         double h = SlideDistance(root);
+        double from = fromAbove ? -h : h;
+        FromAbove[popup] = fromAbove;
         root.Opacity = 1;   // 纯滑入：不淡入，恒不透明
         root.RenderTransformOrigin = new Point(0.5, 1);
-        root.RenderTransform = new TranslateTransform(0, h);
+        root.RenderTransform = new TranslateTransform(0, from);
 
         var slide = new DoubleAnimation
         {
-            From = h,
+            From = from,
             To = 0,
             Duration = Duration,
             EasingFunction = new CircleEase { EasingMode = EasingMode.EaseOut }   // 由快到慢
@@ -63,16 +67,18 @@ public static class PopupFlyAnimator
             root.RenderTransformOrigin = new Point(0.5, 1);
             root.RenderTransform = new TranslateTransform(0, 0);
         }
+        bool fromAbove = FromAbove.TryGetValue(popup, out var fa) && fa;
         double h = SlideDistance(root);
-        if (h < from)
-            h = from;
+        double target = fromAbove ? -h : h;   // 顶部工具栏面板向下飞出 → 反向（向上）滑出回到工具栏
+        if (fromAbove ? target > from : target < from)
+            target = from;
 
         Stop(popup);   // 停掉进行中的滑入
 
         var slide = new DoubleAnimation
         {
             From = from,
-            To = h,
+            To = target,
             Duration = Duration,
             EasingFunction = new CircleEase { EasingMode = EasingMode.EaseIn }   // 由慢到快
         };
@@ -86,6 +92,7 @@ public static class PopupFlyAnimator
             popup.IsOpen = false;   // 动画播完才真正关闭（Closed 清理随之触发）
             Running.Remove(popup);
             Closing.Remove(popup);
+            FromAbove.Remove(popup);
         };
         sb.Begin(root, true);
         Running[popup] = sb;

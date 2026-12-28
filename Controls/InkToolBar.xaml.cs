@@ -41,25 +41,15 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
     {
         InitializeComponent();
         _paletteReady = true;   // 之后的事件才是真实用户操作/程序回填
-        // 墨迹选项 Popup 定位（照 ICA PenPalette.CustomPopupPlacementCallback）：
-        // 水平居中于 PlacementTarget（墨迹按钮），悬于其上方 8px；PopupPrimaryAxis.Vertical 让屏幕边缘自动翻转
+        // 墨迹选项 Popup 定位：水平居中于 PlacementTarget（墨迹按钮）；工具栏在底部时悬于其上方 8px，
+        // 在顶部时改为悬于其下方 8px（菜单向下飞出）；PopupPrimaryAxis.Vertical 让屏幕边缘自动翻转
         PenPalette.CustomPopupPlacementCallback =
-            (popupSize, targetSize, offset) => new[]
-            {
-                new CustomPopupPlacement(
-                    new Point(targetSize.Width / 2 - popupSize.Width / 2, -popupSize.Height - 8),
-                    PopupPrimaryAxis.Vertical)
-            };
+            (popupSize, targetSize, offset) => PalettePlacement(popupSize, targetSize);
         // 关闭即摘除"点外关闭"挂接（挂接在打开时进行）
         PenPalette.Closed += PenPalette_Closed;
-        // 橡皮选项 Popup 定位（与 PenPalette 完全一致：水平居中于橡皮按钮、悬于其上方 8px，屏幕边缘自动翻转）
+        // 橡皮选项 Popup 定位（与 PenPalette 完全一致：水平居中于橡皮按钮，方向随工具栏位置）
         EraserPalette.CustomPopupPlacementCallback =
-            (popupSize, targetSize, offset) => new[]
-            {
-                new CustomPopupPlacement(
-                    new Point(targetSize.Width / 2 - popupSize.Width / 2, -popupSize.Height - 8),
-                    PopupPrimaryAxis.Vertical)
-            };
+            (popupSize, targetSize, offset) => PalettePlacement(popupSize, targetSize);
         // FlyIn 启动时机同 PenPalette（Opened 后经 Dispatcher（Loaded 优先级），首开播放完整）
         EraserPalette.Opened += (_, _) =>
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FlyInEraserPalette));
@@ -71,15 +61,9 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
         PreviewInkHard.SizeChanged += (_, _) => RefreshInkPreview();
         PreviewInkSoft.SizeChanged += (_, _) => RefreshInkPreview();
         PreviewInkHighlighter.SizeChanged += (_, _) => RefreshInkPreview();
-        // 图形面板 Popup 定位（照抄 PenPalette.CustomPopupPlacementCallback）：
-        // 水平居中于 PlacementTarget（图形按钮），悬于其上方 8px；PopupPrimaryAxis.Vertical 让屏幕边缘自动翻转
+        // 图形面板 Popup 定位（同 PenPalette：水平居中于图形按钮，方向随工具栏位置）
         ShapePalette.CustomPopupPlacementCallback =
-            (popupSize, targetSize, offset) => new[]
-            {
-                new CustomPopupPlacement(
-                    new Point(targetSize.Width / 2 - popupSize.Width / 2, -popupSize.Height - 8),
-                    PopupPrimaryAxis.Vertical)
-            };
+            (popupSize, targetSize, offset) => PalettePlacement(popupSize, targetSize);
         // FlyIn 启动时机同 PenPalette（Opened 后经 Dispatcher（Loaded 优先级），首开播放完整）
         ShapePalette.Opened += (_, _) =>
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(FlyInShapePalette));
@@ -157,6 +141,20 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
     private int _placementPosition = 5;          // 0 左上、1 中上、2 右上、3 左下、4 中下、5 右下
     private double _placementSideMargin = 16;    // 左/右预设下距窗口对应侧
     private double _placementVerticalMargin = 16; // 上/下预设下距窗口对应侧
+
+    /// <summary>墨迹栏在页面顶部（预设 0/1/2）时弹出菜单/面板改为向下飞出，底部保持向上飞出。</summary>
+    private bool PaletteBelow => _placementPosition is 0 or 1 or 2;
+
+    /// <summary>菜单/面板 Popup 定位：水平居中于按钮；顶部工具栏向下（按钮下方 8px），底部向上（按钮上方 8px）。</summary>
+    private CustomPopupPlacement[] PalettePlacement(Size popupSize, Size targetSize)
+    {
+        double x = targetSize.Width / 2 - popupSize.Width / 2;
+        double y = PaletteBelow ? targetSize.Height + 8 : -popupSize.Height - 8;
+        return new[] { new CustomPopupPlacement(new Point(x, y), PopupPrimaryAxis.Vertical) };
+    }
+
+    /// <summary>面板滑入动画初态 Y：顶部工具栏向下展开为负高度，底部保持正高度（旧的从下方滑入）。</summary>
+    private double PaletteInitialOffset(double height) => PaletteBelow ? -height : height;
 
     /// <summary>记录目标预设位置与边距并立即重算栏位置（位置 0~5，边距按预设作用于左/右或上/下）。</summary>
     public void ApplyPlacement(int position, double sideMargin, double verticalMargin)
@@ -552,7 +550,7 @@ public void ApplyFloatBarText(bool show)
             // 打开前预设动画初态（纯滑入：整块位于终点下方，150ms EaseOut 由快到慢滑入）：
             // Popup 首帧呈现（可能晚于打开）时即为动画起点，不闪终态；Opacity 恒 1 无淡入
             PopupFlyAnimator.EnsureMeasured(PenPaletteRoot);   // 首开 ActualHeight=0：先同步布局取真实高度
-            PenPaletteRoot.RenderTransform = new TranslateTransform(0, PenPaletteRoot.ActualHeight);
+            PenPaletteRoot.RenderTransform = new TranslateTransform(0, PaletteInitialOffset(PenPaletteRoot.ActualHeight));
             PenPaletteRoot.RenderTransformOrigin = new Point(0.5, 1);
             PenPalette.IsOpen = true;   // FlyIn 由 Opened 事件经 Dispatcher 启动（见构造器）
             HookOutsideClose();   // 点外关闭（墨迹按钮自身豁免，toggle 不受影响）
@@ -654,7 +652,7 @@ public void ApplyFloatBarText(bool show)
     /// 由 PenPalette.Opened 经 Dispatcher（Loaded 优先级）调用：Popup 子树就绪后动画才启动，首开播放完整。
     /// 动画统一实现在 PopupFlyAnimator（初态已在打开前预设，此处幂等重设）。</summary>
     private void FlyInPalette()
-        => PopupFlyAnimator.FlyIn(PenPalette, PenPaletteRoot);
+        => PopupFlyAnimator.FlyIn(PenPalette, PenPaletteRoot, PaletteBelow);
 
     /// <summary>面积擦（EraserShape 由 MainWindow 在切橡皮瞬间统一设置，保证黑板擦指针首显）。
     /// 交互对齐批注按钮：未激活→只切橡皮（不弹菜单）；已激活→切换橡皮选项 Popup。</summary>
@@ -695,7 +693,7 @@ public void ApplyFloatBarText(bool show)
             ResetClearInkSlider();
             // 打开前预设动画初态（纯滑入：整块位于终点下方，150ms EaseOut 由快到慢滑入）
             PopupFlyAnimator.EnsureMeasured(EraserPaletteRoot);   // 首开 ActualHeight=0：先同步布局取真实高度
-            EraserPaletteRoot.RenderTransform = new TranslateTransform(0, EraserPaletteRoot.ActualHeight);
+            EraserPaletteRoot.RenderTransform = new TranslateTransform(0, PaletteInitialOffset(EraserPaletteRoot.ActualHeight));
             EraserPaletteRoot.RenderTransformOrigin = new Point(0.5, 1);
             EraserPalette.IsOpen = true;   // FlyIn 由 Opened 事件经 Dispatcher 启动（见构造器）
             HookOutsideClose();            // 点外关闭（橡皮按钮自身豁免，toggle 不受影响）
@@ -704,7 +702,7 @@ public void ApplyFloatBarText(bool show)
 
     /// <summary>橡皮菜单滑入动画（同 FlyInPalette：由 Opened 经 Dispatcher（Loaded 优先级）调用，首开播放完整）。</summary>
     private void FlyInEraserPalette()
-        => PopupFlyAnimator.FlyIn(EraserPalette, EraserPaletteRoot);
+        => PopupFlyAnimator.FlyIn(EraserPalette, EraserPaletteRoot, PaletteBelow);
 
     /// <summary>Pivot 页签切换 → 面积擦/墨迹擦（IsStrokeEraser 驱动 EditingMode 通知页面画布），并持久化共享设置
     /// （画板橡皮菜单读写同一 EraserModeByStrokeSetting，两侧模式实时同步）。

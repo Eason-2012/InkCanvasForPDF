@@ -27,6 +27,7 @@ namespace InkCanvasForPDF.Board
                 if (_gestureDiscardPending && sender is InkCanvas discCanvas && discCanvas.Strokes.Contains(e.Stroke))
                 {
                     _gestureDiscardPending = false;
+                    ConsoleLog.Write("画板墨迹抑制", $"手势丢弃过短笔画: 点数={e.Stroke.StylusPoints.Count}");
                     var savedCommitType = _currentCommitType;
                     _currentCommitType = CommitReason.CodeInput;
                     try { discCanvas.Strokes.Remove(e.Stroke); }

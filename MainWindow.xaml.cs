@@ -1214,6 +1214,10 @@ public partial class MainWindow : Window
             return;   // 手掌擦除：手掌接触不计入第 2 指（否则会误触发停墨），也不进 _pdfActiveTouchIds
         if (_pdfActiveTouchIds.ContainsKey(e.TouchDevice.Id))
             return;   // 同一设备重复 Down（防重复计数导致首指时刻不更新）
+        // 抑制态卡死自愈：上一手势的触点已全部失活（上面 PurgeInactiveTouches 已清空）却仍处于双指手势抑制中
+        // → 这是全新单指输入，立即恢复 EditingMode 绑定/墨迹，避免新笔全走 None 管线（湿墨有、干墨没）
+        if (_inkGestureSuppressed && _pdfActiveTouchIds.Count == 0)
+            RestoreSuppressedInk();
         _pdfActiveTouchIds[e.TouchDevice.Id] = e.TouchDevice;
         if (_pdfActiveTouchIds.Count == 1)
         {
@@ -1400,6 +1404,7 @@ public partial class MainWindow : Window
                 var extra = new StrokeCollection();
                 for (int i = removeFrom; i < canvas.Strokes.Count; i++)
                     extra.Add(canvas.Strokes[i]);
+                ConsoleLog.Write("墨迹抑制", $"手势恢复清理晚到笔画: 笔画数={extra.Count}");
                 canvas.Strokes.Remove(extra);
             }
         }
@@ -2286,6 +2291,7 @@ public partial class MainWindow : Window
                 && !e.Stroke.ContainsPropertyData(TimePressureController.SelfDrawnDeviceGuid)
                 && sender is InkCanvas gestureCanvas && gestureCanvas.Strokes.Contains(e.Stroke))
             {
+                ConsoleLog.Write("墨迹抑制", $"删除抑制/晚到窗口提交笔画: 点数={e.Stroke.StylusPoints.Count}, 抑制中={_inkGestureSuppressed}, 晚到窗口={lateWindow}");
                 var savedCommitType = _currentCommitType;
                 _currentCommitType = CommitReason.CodeInput;
                 try { gestureCanvas.Strokes.Remove(e.Stroke); }

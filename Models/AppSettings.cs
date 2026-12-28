@@ -201,9 +201,9 @@ public class AppSettings
     [JsonPropertyName("defaultPdfPenMode")]
     public int DefaultPdfPenMode { get; set; } = 0;
 
-    /// <summary>默认笔粗细（硬笔/软笔，1~30，默认 5）。</summary>
+    /// <summary>默认笔粗细（硬笔/软笔，1~30，默认 7）。</summary>
     [JsonPropertyName("defaultPdfPenWidth")]
-    public double DefaultPdfPenWidth { get; set; } = 5;
+    public double DefaultPdfPenWidth { get; set; } = 7;
 
     /// <summary>默认荧光笔粗细（1~30，默认 5）。</summary>
     [JsonPropertyName("defaultPdfHighlighterWidth")]

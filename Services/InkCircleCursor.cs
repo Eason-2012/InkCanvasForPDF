@@ -29,6 +29,9 @@ internal sealed class InkCircleCursor : IDisposable
     /// <summary>WPF 光标对象。</summary>
     public Cursor Cursor { get; }
 
+    /// <summary>最近一次生成的笔尖光标（含圆点/矩形/斜椭圆）：TouchCursorHider 在触摸输入时据此隐藏它。</summary>
+    internal static Cursor? LastPenTipCursor;
+
     /// <summary>黑板擦高度 = 宽 × 56/38（擦除形状与光标共用同一换算）。</summary>
     public static double EraserBoardHeight(double widthDips) => widthDips * EraserBoardAspect;
 
@@ -38,7 +41,7 @@ internal sealed class InkCircleCursor : IDisposable
     public static InkCircleCursor? CreatePenTip(double widthDips, double heightDips, double dpiScale, Color color,
                                                 bool rectangle, double rotateDeg)
     {
-        return Create(widthDips, heightDips, dpiScale, (dc, rect) =>
+        InkCircleCursor? created = Create(widthDips, heightDips, dpiScale, (dc, rect) =>
         {
             var brush = new SolidColorBrush(color);
             var center = new Point(rect.Left + rect.Width / 2, rect.Top + rect.Height / 2);
@@ -53,6 +56,9 @@ internal sealed class InkCircleCursor : IDisposable
             if (rotateDeg != 0)
                 dc.Pop();
         });
+        if (created != null)
+            LastPenTipCursor = created.Cursor;
+        return created;
     }
 
     /// <summary>黑板擦光标：米白圆角矩形 + 灰描边 + 双竖条纹（38:56，自行绘制），

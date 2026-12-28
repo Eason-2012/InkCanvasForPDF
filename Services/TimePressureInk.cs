@@ -836,18 +836,24 @@ public sealed class TimePressureController
         // 原生收墨设备：会话要留到随后的 StrokeCollected（case 3 的 FreezeFinalize 还要读采样）；
         // 干墨渲染上屏后再清湿墨（ContextIdle 低于 Render 优先级），避免湿墨先消失闪一帧。
         // 令牌校验：若期间同一设备已开始下一笔，不误杀新会话。
-        _uiDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => EndSessionIfToken(deviceId, token)));
+        _uiDispatcher.BeginInvoke(DispatcherPriority.ContextIdle, new Action(() => CommitIfNativeMissed(deviceId, token)));
     }
 
-    /// <summary>延迟清场：仅当该设备的会话仍是当初那一个（令牌一致）时才结束。</summary>
-    private void EndSessionIfToken(int deviceId, long token)
+    /// <summary>原生收墨兜底：ContextIdle 时若该设备会话仍未被 StrokeCollected→FreezeFinalize 消费
+    /// （原生提交缺失：捕获丢失/模式瞬切/手势抑制丢笔等），改走自绘提交补回干墨，避免"湿墨有、抬笔后干墨没了"；
+    /// 正常提交此时会话已结束（令牌校验失败），不会重复提交。令牌校验同时防止误杀同设备新一笔。</summary>
+    private void CommitIfNativeMissed(int deviceId, long token)
     {
+        bool alive;
         lock (_sync)
         {
-            if (!_sessions.TryGetValue(deviceId, out var session) || session.Token != token)
-                return;
+            alive = _sessions.TryGetValue(deviceId, out var session)
+                    && session.Token == token && session.InProgress;
         }
-        EndSession(deviceId);
+        if (!alive)
+            return;
+        ConsoleLog.Write("时间笔锋", $"原生收墨缺失补提交 dev={deviceId}");
+        CommitSelfDrawnStroke(deviceId);
     }
 
     /// <summary>补收笔：把"一直没收到抬笔"的会话按最后一点时刻正常收笔，避免湿墨常驻（擦不到/选不中的僵尸笔）
@@ -1065,10 +1071,20 @@ public sealed class TimePressureController
                 return;
             session = found;
         }
-        // 先清掉其他设备/旧令牌的残留层（隐藏期间未清完的旧湿墨），避免恢复可见时旧层闪现
+        // 只清掉非活动/旧令牌的残留层（隐藏期间未清完的旧湿墨），避免恢复可见时旧层闪现；
+        // 其它仍在书写中的设备（多指自绘）必须保留视觉层：否则后落笔手指会把先落笔手指的湿墨层整个抹掉
         foreach (int id in new List<int>(_renderSessions.Keys))
         {
             if (id == deviceId && _renderSessions[id].Token == token)
+                continue;
+            long otherToken = _renderSessions[id].Token;
+            bool otherAlive;
+            lock (_sync)
+            {
+                otherAlive = _sessions.TryGetValue(id, out var other)
+                             && other.InProgress && other.Token == otherToken;
+            }
+            if (otherAlive)
                 continue;
             _overlay.RemoveSessionLayer(id);
             _renderSessions.Remove(id);
