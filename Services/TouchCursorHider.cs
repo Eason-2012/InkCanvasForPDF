@@ -32,6 +32,9 @@ internal sealed class TouchCursorHider : IDisposable
     private static TouchCursorHider? s_current;
     private static bool s_classHandlerRegistered;
 
+    /// <summary>当前最近输入是否来自触摸屏/笔（供独立浮窗做局部光标接管时复用）。</summary>
+    internal static bool IsTouchInput => s_current != null && !s_current._disposed && s_current._lastInputFromTouch;
+
     private readonly Window _window;
     private readonly HwndSourceHook _msgHook;
     private HwndSource? _source;

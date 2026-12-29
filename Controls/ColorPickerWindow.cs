@@ -1,9 +1,13 @@
 using System;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Effects;
+using System.Windows.Media.Media3D;
+using InkCanvasForPDF.Services;
 
 namespace InkCanvasForPDF.Controls;
 
@@ -15,12 +19,17 @@ public sealed class ColorPickerWindow : Window
     private const double AnchorGap = 8;
     private const double ShadowMargin = 20;   // 给 DropShadowEffect 留出渲染空间（>= BlurRadius）
 
+    private const long TouchMouseSignature = 0xFF515700;   // 触摸/笔提升注入鼠标消息的 GetMessageExtraInfo 签名（低 32 位）
+    private const long SignatureMask = 0xFFFFFF00;
+
     private readonly Grid _surface;
     private readonly Canvas _canvas;
     private readonly Border _root;
     private bool _suppressDeactivateClose;
     private bool _closing;
     private bool _surfacePressed;
+    private bool _touchActive;          // 当前是否有触摸按下在取色窗内
+    private bool _touchOverrideOwned;   // Mouse.OverrideCursor 是否由本窗口设置
 
     public ColorPickerWindow(ColorPickerPanel picker)
     {
@@ -64,6 +73,17 @@ public sealed class ColorPickerWindow : Window
 
         PreviewKeyDown += OnPreviewKeyDown;
         Deactivated += OnDeactivated;
+
+        // 窗口级触摸光标接管：本窗口是独立全屏透明浮窗，触摸时光标请求可能不按元素路由（DirectlyOver 为空/旧窗口），
+        // 全局 QueryCursor 类处理器会漏掉；这里按触摸点元素解析光标：默认箭头/手形 → 空白，Cross/IBeam 保持。
+        AddHandler(PreviewTouchDownEvent, new EventHandler<TouchEventArgs>(OnPreviewTouchDown), true);
+        AddHandler(PreviewTouchMoveEvent, new EventHandler<TouchEventArgs>(OnPreviewTouchMove), true);
+        AddHandler(PreviewTouchUpEvent, new EventHandler<TouchEventArgs>(OnPreviewTouchUp), true);
+        AddHandler(PreviewMouseMoveEvent, new MouseEventHandler(OnPreviewMouseMove), true);
+        AddHandler(PreviewMouseDownEvent, new MouseButtonEventHandler(OnPreviewMouseDown), true);
+        Loaded += (_, _) => { if (TouchCursorHider.IsTouchInput) ApplyTouchCursor(Mouse.GetPosition(_surface)); };
+        Activated += (_, _) => { if (TouchCursorHider.IsTouchInput) ApplyTouchCursor(Mouse.GetPosition(_surface)); };
+        Closed += (_, _) => ClearTouchCursorOverride();
 
         picker.ScreenPickStarted += () => _suppressDeactivateClose = true;
         picker.ScreenPickFinished += () =>
@@ -150,10 +170,93 @@ public sealed class ColorPickerWindow : Window
 
     private void OnDeactivated(object? sender, EventArgs e)
     {
+        ClearTouchCursorOverride();
         if (_closing || _suppressDeactivateClose)
             return;
         CloseOnce();
     }
+
+    private void OnPreviewTouchDown(object? sender, TouchEventArgs e)
+    {
+        _touchActive = true;
+        ApplyTouchCursor(e.GetTouchPoint(_surface).Position);
+    }
+
+    private void OnPreviewTouchMove(object? sender, TouchEventArgs e)
+        => ApplyTouchCursor(e.GetTouchPoint(_surface).Position);
+
+    private void OnPreviewTouchUp(object? sender, TouchEventArgs e) => _touchActive = false;
+
+    private void OnPreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (_touchActive || TouchCursorHider.IsTouchInput || IsTouchMouseMessage())
+            ApplyTouchCursor(e.GetPosition(_surface));
+        else
+            ClearTouchCursorOverride();
+    }
+
+    private void OnPreviewMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (_touchActive || TouchCursorHider.IsTouchInput || IsTouchMouseMessage())
+            ApplyTouchCursor(e.GetPosition(_surface));
+        else
+            ClearTouchCursorOverride();
+    }
+
+    /// <summary>按触摸点元素的光标决定 OverrideCursor：默认箭头/手形/null → 空白；
+    /// Cross / IBeam 等非默认非手形 → 原样保留并强制显示。</summary>
+    private void ApplyTouchCursor(Point positionInSurface)
+    {
+        var hit = _surface.InputHitTest(positionInSurface) as DependencyObject;
+        Cursor? cursor = ResolveEffectiveCursor(hit);
+        if (cursor == null || ReferenceEquals(cursor, Cursors.Arrow) || ReferenceEquals(cursor, Cursors.Hand))
+            cursor = Cursors.None;
+        if (!ReferenceEquals(Mouse.OverrideCursor, cursor))
+        {
+            Mouse.OverrideCursor = cursor;
+            _touchOverrideOwned = true;
+        }
+    }
+
+    /// <summary>沿视觉/逻辑树找最近的 Cursor；TextBoxBase 内部光标为 IBeam（属性 Cursor 为 null）。</summary>
+    private static Cursor? ResolveEffectiveCursor(DependencyObject? hit)
+    {
+        for (DependencyObject? d = hit; d != null; d = GetParent(d))
+        {
+            if (d is TextBoxBase)
+                return Cursors.IBeam;
+            if (d is FrameworkElement fe && fe.Cursor != null)
+                return fe.Cursor;
+        }
+        return null;
+    }
+
+    private static DependencyObject? GetParent(DependencyObject d)
+    {
+        if (d is Visual || d is Visual3D)
+            return VisualTreeHelper.GetParent(d);
+        if (d is ContentElement ce)
+            return ContentOperations.GetParent(ce) ?? (ce as FrameworkContentElement)?.Parent;
+        return LogicalTreeHelper.GetParent(d);
+    }
+
+    private void ClearTouchCursorOverride()
+    {
+        if (!_touchOverrideOwned)
+            return;
+        _touchOverrideOwned = false;
+        if (Mouse.OverrideCursor != null)
+            Mouse.OverrideCursor = null;
+    }
+
+    private static bool IsTouchMouseMessage()
+    {
+        long extra = unchecked((long)GetMessageExtraInfo().ToInt64());
+        return (extra & SignatureMask) == TouchMouseSignature;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern IntPtr GetMessageExtraInfo();
 
     /// <summary>关闭期间可能再次触发 Deactivated/点击：统一走一次性关闭，避免重复 Close 抛异常。</summary>
     private void CloseOnce()

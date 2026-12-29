@@ -7,6 +7,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Bitmap = System.Drawing.Bitmap;
 using CopyPixelOperation = System.Drawing.CopyPixelOperation;
 using DrawingSize = System.Drawing.Size;
@@ -39,7 +40,13 @@ public static class ScreenColorPicker
             var window = new PickerWindow(snapshot, source, bounds.X, bounds.Y);
             if (owner is { IsLoaded: true })
                 window.Owner = owner;
-            window.ShowDialog();
+            // 不用 ShowDialog：其 EnableThreadWindows 会禁用/恢复本线程全部窗口并改激活，取色返回后
+            // 颜色选取器窗口的激活/层级/命中状态异常，点击 popup 或主窗口会穿透到下方窗口。
+            // Show + DispatcherFrame 保持等效模态（吸管窗全屏 Topmost 拦截输入），不触碰其它窗口状态。
+            var frame = new DispatcherFrame();
+            window.Closed += (_, _) => frame.Continue = false;
+            window.Show();
+            Dispatcher.PushFrame(frame);
             return window.PickedColor;
         }
         finally
@@ -232,6 +239,7 @@ public static class ScreenColorPicker
                 return;
             _pressed = false;
             PickedColor = GetColorAtCursor();
+            e.Handled = true;   // 抬起事件在吸管窗内消费完，不向任何下层窗口扩散
             Finish();
         }
 
@@ -287,7 +295,9 @@ public static class ScreenColorPicker
             if (_closing)
                 return;
             _closing = true;
-            Close();
+            // 不在当前鼠标/触摸事件处理中途同步销毁窗口（会残留输入/捕获状态，导致随后点击穿透），
+            // 等本次输入事件完整处理完再关闭；Pick 的 DispatcherFrame 会继续泵消息直到 Closed。
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, new Action(Close));
         }
 
         private static int Clamp(int value, int min, int max) => value < min ? min : value > max ? max : value;
