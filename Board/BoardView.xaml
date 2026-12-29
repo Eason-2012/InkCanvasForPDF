@@ -735,8 +735,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1"
                                 CornerRadius="5">
                                 <Grid Margin="5">
                                     <ic:FluentIcon
@@ -767,8 +765,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1"
                                 CornerRadius="5">
                                 <Grid Margin="0,5">
                                     <ic:FluentIcon
@@ -851,8 +847,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1,1,0.25,1"
                                 CornerRadius="5,0,0,5">
                                 <Grid Margin="5">
                                     <ui:FontIcon
@@ -1025,8 +1019,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,1,1"
                                 CornerRadius="0,5,5,0">
                                 <Grid Margin="5">
                                     <ui:FontIcon
@@ -1057,8 +1049,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1,1,0.25,1"
                                 CornerRadius="5,0,0,5">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
@@ -1104,9 +1094,7 @@
                                 x:Name="BoardPen"
                                 Width="60"
                                 Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
+                                Background="{DynamicResource BoardBarBackground}">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
                                         x:Name="BoardPenIcon"
@@ -1514,9 +1502,7 @@
                                 x:Name="BoardEraser"
                                 Width="60"
                                 Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
+                                Background="{DynamicResource BoardBarBackground}">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
                                         Width="28"
@@ -1693,9 +1679,7 @@
                                 x:Name="BoardDrawShape"
                                 Width="60"
                                 Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
+                                Background="{DynamicResource BoardBarBackground}">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
                                         Width="28"
@@ -1885,9 +1869,7 @@
                                 x:Name="BoardUndo"
                                 Width="60"
                                 Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
+                                Background="{DynamicResource BoardBarBackground}">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
                                         Width="28"
@@ -1924,8 +1906,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,1,1"
                                 CornerRadius="0,5,5,0">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
@@ -2016,15 +1996,13 @@
                                 Width="55"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1"
                                 CornerRadius="3">
                                 <Grid Margin="5">
-                                    <!--  按要求左移 2px：去掉原 4px 左边距补偿（居中布局下 4px 边距 = 视觉右移 2px）  -->
                                     <ui:FontIcon
                                         x:Name="BtnBoardAddPage"
                                         Width="26"
                                         Height="26"
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2053,14 +2031,12 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1,1,0.25,1"
                                 CornerRadius="3,0,0,3">
                                 <Grid Margin="5">
                                     <ui:FontIcon
                                         Width="26"
                                         Height="26"
-                                        Margin="4,0,0,0"
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2078,9 +2054,7 @@
                         <Border
                             Width="58"
                             Height="55"
-                            Background="{DynamicResource BoardBarBackground}"
-                            BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                            BorderThickness="0,1,0.25,1">
+                            Background="{DynamicResource BoardBarBackground}">
                             <Grid Margin="0,5">
                                 <ikw:SimpleStackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock
@@ -2111,15 +2085,13 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,1,1"
                                 CornerRadius="0,5,5,0">
                                 <Grid Margin="5">
                                     <ui:FontIcon
                                         x:Name="BoardLeftPannelNextPage1"
                                         Width="26"
                                         Height="26"
-                                        Margin="4,0,0,0"
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2131,7 +2103,7 @@
                                         x:Name="BoardLeftPannelNextPage2"
                                         Width="0"
                                         Height="26"
-                                        Margin="4,0,0,0"
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
