@@ -198,12 +198,7 @@ namespace InkCanvasForPDF.Board.Helpers
             InkCanvas.SetLeft(image, newLeft);
             InkCanvas.SetTop(image, newTop);
 
-            TransformGroup group = image.RenderTransform as TransformGroup;
-            if (group == null)
-            {
-                group = new TransformGroup();
-                image.RenderTransform = group;
-            }
+            TransformGroup group = InkCanvasImageHelper.GetOrCreateTransformGroup(image);
             group.Children.Add(new MatrixTransform(canvasMatrix));
         }
 

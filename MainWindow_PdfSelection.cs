@@ -237,6 +237,7 @@ public partial class MainWindow
                 break;
         }
 
+        BeginSelectionTransformGesture();
         StrokeCollection targetStrokes = _selectionInkCanvas.GetSelectedStrokes();
         foreach (Stroke stroke in targetStrokes)
         {
@@ -248,18 +249,19 @@ public partial class MainWindow
         {
             ApplyImageMatrixTransform(image, m, center);
         }
+        EndSelectionTransformGesture();   // 一次旋转/翻转 = 一条撤销（点集 + 粗细 + 图片）
 
-        CommitDrawingAttributesHistoryIfAny();
         updateBorderStrokeSelectionControlLocation();   // 旋转/翻转后选区边界变化 → 手柄与工具栏跟随
     }
 
     private void ApplyImageMatrixTransform(Image image, Matrix matrix, Point center, double transX = 0, double transY = 0)
     {
+        RecordImageSnapshotBeforeMutation(image);   // 手势内首次改图前记录初始快照（克隆图片自动跳过）
         // handle Translate:
         InkCanvas.SetLeft(image, InkCanvas.GetLeft(image) + transX);
         InkCanvas.SetTop(image, InkCanvas.GetTop(image) + transY);
         // handle Rotate and Scale:
-        TransformGroup transformGroup = GetOrCreateTransformGroup(image);
+        TransformGroup transformGroup = InkCanvasImageHelper.GetOrCreateTransformGroup(image);
         TransformGroup centeredTransformGroup = new TransformGroup();
         // move to the center point
         double dx = center.X - image.ActualWidth / 2;
@@ -270,17 +272,6 @@ public partial class MainWindow
         // move back
         centeredTransformGroup.Children.Add(new TranslateTransform(-dx, -dy));
         transformGroup.Children.Add(centeredTransformGroup);
-    }
-
-    private TransformGroup GetOrCreateTransformGroup(Image image)
-    {
-        TransformGroup? transformGroup = image.RenderTransform as TransformGroup;
-        if (transformGroup == null)
-        {
-            transformGroup = new TransformGroup();
-            image.RenderTransform = transformGroup;
-        }
-        return transformGroup;
     }
 
     private void BtnFlipHorizontal_Click(object sender, RoutedEventArgs e)
@@ -368,6 +359,75 @@ public partial class MainWindow
     private Point _lastResizePoint;
     private const double SelectionResizeMinSize = 4.0;
 
+    // ═══ 选区变换手势会话（一次手势合并为一条撤销：点集 + 粗细 + 图片快照）═══
+
+    private bool _selectionTransformGestureActive;
+    private readonly Dictionary<Image, ImageTransformSnapshot> _selectionImageInitialSnapshots = new Dictionary<Image, ImageTransformSnapshot>();
+
+    /// <summary>开始一次选区变换手势（鼠标按下 / 触摸第一指落下 / 旋转翻转按钮）。</summary>
+    private void BeginSelectionTransformGesture()
+    {
+        _selectionTransformGestureActive = true;
+    }
+
+    /// <summary>在修改图片前记录初始快照（同一手势内每张图只记一次；克隆图片不记）。</summary>
+    private void RecordImageSnapshotBeforeMutation(Image image)
+    {
+        if (!_selectionTransformGestureActive) return;
+        if (ImagesSelectionClone.Count != 0 && ImagesSelectionClone.Contains(image)) return;
+        if (!_selectionImageInitialSnapshots.ContainsKey(image))
+            _selectionImageInitialSnapshots[image] = InkCanvasImageHelper.CaptureImageSnapshot(image);
+    }
+
+    /// <summary>结束一次选区变换手势：点集 / 粗细 / 图片快照合并提交为一条 Manipulation 历史。</summary>
+    private void EndSelectionTransformGesture()
+    {
+        if (!_selectionTransformGestureActive) return;
+        _selectionTransformGestureActive = false;
+
+        Dictionary<UIElement, Tuple<ImageTransformSnapshot, ImageTransformSnapshot>> imageTransforms = null;
+        if (_selectionImageInitialSnapshots.Count > 0)
+        {
+            var changed = new Dictionary<UIElement, Tuple<ImageTransformSnapshot, ImageTransformSnapshot>>();
+            foreach (var pair in _selectionImageInitialSnapshots)
+            {
+                ImageTransformSnapshot current = InkCanvasImageHelper.CaptureImageSnapshot(pair.Key);
+                if (!InkCanvasImageHelper.ImageSnapshotsEqual(pair.Value, current))
+                    changed[pair.Key] = new Tuple<ImageTransformSnapshot, ImageTransformSnapshot>(pair.Value, current);
+            }
+            _selectionImageInitialSnapshots.Clear();
+            if (changed.Count > 0) imageTransforms = changed;
+        }
+
+        var points = StrokeManipulationHistory;
+        var attributes = DrawingAttributesHistory.Count > 0 ? DrawingAttributesHistory : null;
+        if ((points != null && points.Count > 0) || attributes != null || imageTransforms != null)
+        {
+            _viewModel.InkTool.TimeMachine.CommitSelectionTransformHistory(points, attributes, imageTransforms);
+            if (points != null)
+            {
+                foreach (var item in points)
+                {
+                    StrokeInitialHistory[item.Key] = item.Value.Item2;
+                }
+            }
+        }
+
+        StrokeManipulationHistory = null;
+        DrawingAttributesHistory = new Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>>();
+        foreach (var item in DrawingAttributesHistoryFlag)
+        {
+            item.Value.Clear();
+        }
+    }
+
+    /// <summary>不提交地复位手势状态（清空选区 / 页面卸载兜底）。</summary>
+    private void ResetSelectionTransformGestureState()
+    {
+        _selectionTransformGestureActive = false;
+        _selectionImageInitialSnapshots.Clear();
+    }
+
     /// <summary>取页面画布所在页 Grid 内的手柄层 Canvas（与选择遮罩同级，名称 SelectionResizeCanvas）。</summary>
     private static Canvas? GetPageSelectionResizeCanvas(InkCanvas inkCanvas)
         => inkCanvas.Parent is Panel host
@@ -430,16 +490,17 @@ public partial class MainWindow
         }
         foreach (Image image in InkCanvasImageHelper.GetSelectedImages(_selectionInkCanvas))
         {
+            RecordImageSnapshotBeforeMutation(image);
             SelectionResizeHelper.ApplyImageCanvasTransform(image, m);
         }
         updateBorderStrokeSelectionControlLocation();   // 内含手柄层刷新
     }
 
-    /// <summary>结束缩放：复位状态、提交粗细属性历史、刷新 UI。</summary>
+    /// <summary>结束缩放：复位状态、结束手势并提交合并撤销条目、刷新 UI。</summary>
     private void EndSelectionResize()
     {
         _activeResizeHandle = SelectionResizeHandle.None;
-        CommitDrawingAttributesHistoryIfAny();
+        EndSelectionTransformGesture();
         updateBorderStrokeSelectionControlLocation();
     }
 
@@ -477,6 +538,7 @@ public partial class MainWindow
     {
         if (_selectionInkCanvas == null) return;
         lastMousePoint = e.GetPosition(_selectionInkCanvas);
+        BeginSelectionTransformGesture();   // 按下起到抬起止的手势合并为一条撤销
         if (BeginSelectionResize(lastMousePoint))
         {
             // 拖手柄缩放：遮罩平移不接管；捕获鼠标保证移出遮罩也能继续收到 Move/Up
@@ -567,9 +629,10 @@ public partial class MainWindow
         {
             if (sender is UIElement element && element.IsMouseCaptured) element.ReleaseMouseCapture();
             isGridInkCanvasSelectionCoverMouseDown = false;
-            EndSelectionResize();
+            EndSelectionResize();   // 内部结束手势并提交合并撤销条目
             return;
         }
+        EndSelectionTransformGesture();   // 一次鼠标拖移手势 = 一条撤销
         isGridInkCanvasSelectionCoverMouseDown = false;
         if (InkCanvasImageHelper.IsNotCanvasElementSelected(_selectionInkCanvas))
         {
@@ -613,6 +676,7 @@ public partial class MainWindow
             HidePageSelectionCover(inkCanvas);
             BorderStrokeSelectionControl.Visibility = Visibility.Collapsed;
             _activeResizeHandle = SelectionResizeHandle.None;
+            ResetSelectionTransformGestureState();
         }
         else
         {
@@ -655,17 +719,7 @@ public partial class MainWindow
 
     private void GridInkCanvasSelectionCover_ManipulationCompleted(object sender, ManipulationCompletedEventArgs e)
     {
-        // ICA L450-470：双指结束后提交选择变换历史（移动/旋转/缩放可撤销）
-        if (StrokeManipulationHistory?.Count > 0)
-        {
-            _viewModel.InkTool.TimeMachine.CommitStrokeManipulationHistory(StrokeManipulationHistory);
-            foreach (var item in StrokeManipulationHistory)
-            {
-                StrokeInitialHistory[item.Key] = item.Value.Item2;
-            }
-            StrokeManipulationHistory = null;
-        }
-        CommitDrawingAttributesHistoryIfAny();
+        EndSelectionTransformGesture();   // ICA L450-470：双指/单指触摸变换手势结束 = 一条撤销（点集 + 粗细 + 图片）
     }
 
     StrokeCollection StrokesSelectionClone = new StrokeCollection();
@@ -773,6 +827,7 @@ public partial class MainWindow
             TouchPoint touchPoint = e.GetTouchPoint(null);
             centerPoint = touchPoint.Position;
             lastTouchPointOnGridInkCanvasCover = touchPoint.Position;
+            BeginSelectionTransformGesture();   // 第一指落下起到全部抬起止的手势合并为一条撤销
 
             if (isStrokeSelectionCloneOn)
             {
@@ -802,6 +857,7 @@ public partial class MainWindow
         if (_selectionInkCanvas == null) return;
         dec.Remove(e.TouchDevice.Id);
         if (dec.Count >= 1) return;
+        EndSelectionTransformGesture();   // 全部手指抬起：结束手势并提交合并撤销条目（先于选区清理）
         if (_activeResizeHandle != SelectionResizeHandle.None)
         {
             // 手柄缩放收尾：不走"点中坐标==抬起坐标"的选区外取消判断
@@ -938,7 +994,7 @@ public partial class MainWindow
             return;
         StrokeManipulationHistory[stroke] =
             new Tuple<StylusPointCollection, StylusPointCollection>(initial, stroke.StylusPoints.Clone());
-        if ((StrokeManipulationHistory.Count == count || sender == null) && dec.Count == 0)
+        if (!_selectionTransformGestureActive && (StrokeManipulationHistory.Count == count || sender == null) && dec.Count == 0)
         {
             _viewModel.InkTool.TimeMachine.CommitStrokeManipulationHistory(StrokeManipulationHistory);
             foreach (var item in StrokeManipulationHistory)
@@ -1041,6 +1097,7 @@ public partial class MainWindow
         _selectionInkCanvas = null;
         BorderStrokeSelectionControl.Visibility = Visibility.Collapsed;
         _activeResizeHandle = SelectionResizeHandle.None;
+        ResetSelectionTransformGestureState();
         StrokeManipulationHistory = null;
         // 克隆模式与手势状态全套复位（ICA 切工具即退出选择语义）
         isStrokeSelectionCloneOn = false;

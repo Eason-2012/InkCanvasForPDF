@@ -285,16 +285,44 @@ public partial class MainWindow : Window
                 }
                 else if (item.CommitType == TimeMachineHistoryType.Manipulation)
                 {
-                    // 选择变换（画板 ApplyHistoryToCanvas Manipulation 分支等价）：撤销=回原始点集、重做=变换后点集。
+                    // 选择变换（画板 ApplyHistoryToCanvas Manipulation 分支等价）：撤销=回原始点集/粗细/图片、重做=变换后值。
                     // 条目不带 TargetStrokes，按笔画反查所属页集合（笔画只存在于一个页集合）
-                    foreach (var currentStroke in item.StylusPointDictionary)
+                    if (item.StylusPointDictionary != null)
                     {
-                        var target = ResolveStrokeCollection(currentStroke.Key);
-                        if (target == null || !target.Contains(currentStroke.Key))
-                            continue;
-                        currentStroke.Key.StylusPoints = item.StrokeHasBeenCleared
-                            ? currentStroke.Value.Item1
-                            : currentStroke.Value.Item2;
+                        foreach (var currentStroke in item.StylusPointDictionary)
+                        {
+                            var target = ResolveStrokeCollection(currentStroke.Key);
+                            if (target == null || !target.Contains(currentStroke.Key))
+                                continue;
+                            currentStroke.Key.StylusPoints = item.StrokeHasBeenCleared
+                                ? currentStroke.Value.Item1
+                                : currentStroke.Value.Item2;
+                        }
+                    }
+                    if (item.DrawingAttributes != null)
+                    {
+                        foreach (var currentStroke in item.DrawingAttributes)
+                        {
+                            var target = ResolveStrokeCollection(currentStroke.Key);
+                            if (target == null || !target.Contains(currentStroke.Key))
+                                continue;
+                            currentStroke.Key.DrawingAttributes = item.StrokeHasBeenCleared
+                                ? currentStroke.Value.Item1
+                                : currentStroke.Value.Item2;
+                        }
+                    }
+                    if (item.ImageTransforms != null)
+                    {
+                        foreach (var imagePair in item.ImageTransforms)
+                        {
+                            if (imagePair.Key is Image image && image.Parent is InkCanvas owner && _pageInkCanvases.Contains(owner))
+                            {
+                                InkCanvasImageHelper.ApplyImageSnapshot(image,
+                                    item.StrokeHasBeenCleared ? imagePair.Value.Item1 : imagePair.Value.Item2);
+                            }
+                        }
+                        if (_selectionInkCanvas != null)
+                            updateBorderStrokeSelectionControlLocation();   // 图片变换回放后刷新选区手柄/工具栏
                     }
                 }
                 else if (item.CommitType == TimeMachineHistoryType.DrawingAttributes)
@@ -1956,6 +1984,7 @@ public partial class MainWindow : Window
             _selectionInkCanvas = null;
             BorderStrokeSelectionControl.Visibility = Visibility.Collapsed;
             StrokeManipulationHistory = null;
+            ResetSelectionTransformGestureState();
         }
         pageCanvas.Controller.AbortStroke();
         // 生命周期清理：画布可能因滚出可见范围被销毁（重容器虚拟化），必须注销登记与笔画集合订阅，

@@ -194,6 +194,7 @@ namespace InkCanvasForPDF.Board
                     break;
             }
 
+            BeginSelectionTransformGesture();
             StrokeCollection targetStrokes = inkCanvas.GetSelectedStrokes();
             foreach (Stroke stroke in targetStrokes)
             {
@@ -205,16 +206,7 @@ namespace InkCanvasForPDF.Board
             {
                 ApplyImageMatrixTransform(image, m, center);
             }
-
-            if (DrawingAttributesHistory.Count > 0)
-            {
-                timeMachine.CommitStrokeDrawingAttributesHistory(DrawingAttributesHistory);
-                DrawingAttributesHistory = new Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>>();
-                foreach (var item in DrawingAttributesHistoryFlag)
-                {
-                    item.Value.Clear();
-                }
-            }
+            EndSelectionTransformGesture();   // 一次旋转/翻转 = 一条撤销（点集 + 粗细 + 图片）
 
             if (selectedImages.Count > 0)
                 MarkBoardImagesDirty();   // 图片旋转/翻转/缩放后标记存档
@@ -224,11 +216,12 @@ namespace InkCanvasForPDF.Board
 
         private void ApplyImageMatrixTransform(Image image, Matrix matrix, Point center, double transX = 0, double transY = 0)
         {
+            RecordImageSnapshotBeforeMutation(image);   // 手势内首次改图前记录初始快照（克隆图片自动跳过）
             // handle Translate:
             InkCanvas.SetLeft(image, InkCanvas.GetLeft(image) + transX);
             InkCanvas.SetTop(image, InkCanvas.GetTop(image) + transY);
             // handle Rotate and Scale:
-            TransformGroup transformGroup = GetOrCreateTransformGroup(image);
+            TransformGroup transformGroup = InkCanvasImageHelper.GetOrCreateTransformGroup(image);
             TransformGroup centeredTransformGroup = new TransformGroup();
             // move to the center point
             double dx = center.X - image.ActualWidth / 2;
@@ -239,17 +232,6 @@ namespace InkCanvasForPDF.Board
             // move back
             centeredTransformGroup.Children.Add(new TranslateTransform(-dx, -dy));
             transformGroup.Children.Add(centeredTransformGroup);
-        }
-
-        private TransformGroup GetOrCreateTransformGroup(Image image)
-        {
-            TransformGroup? transformGroup = image.RenderTransform as TransformGroup;
-            if (transformGroup == null)
-            {
-                transformGroup = new TransformGroup();
-                image.RenderTransform = transformGroup;
-            }
-            return transformGroup;
         }
 
         private void BtnFlipHorizontal_Click(object sender, RoutedEventArgs e)
@@ -303,6 +285,69 @@ namespace InkCanvasForPDF.Board
         private Point _lastResizePoint;
         private const double SelectionResizeMinSize = 4.0;
 
+        // ═══ 选区变换手势会话（一次手势合并为一条撤销：点集 + 粗细 + 图片快照）═══
+
+        private bool _selectionTransformGestureActive;
+        private readonly Dictionary<Image, ImageTransformSnapshot> _selectionImageInitialSnapshots = new Dictionary<Image, ImageTransformSnapshot>();
+
+        /// <summary>开始一次选区变换手势（鼠标按下 / 触摸第一指落下 / 旋转翻转按钮）。</summary>
+        private void BeginSelectionTransformGesture()
+        {
+            _selectionTransformGestureActive = true;
+        }
+
+        /// <summary>在修改图片前记录初始快照（同一手势内每张图只记一次；克隆图片不记，撤销语义=删除克隆）。</summary>
+        private void RecordImageSnapshotBeforeMutation(Image image)
+        {
+            if (!_selectionTransformGestureActive) return;
+            if (ImagesSelectionClone.Count != 0 && ImagesSelectionClone.Contains(image)) return;
+            if (!_selectionImageInitialSnapshots.ContainsKey(image))
+                _selectionImageInitialSnapshots[image] = InkCanvasImageHelper.CaptureImageSnapshot(image);
+        }
+
+        /// <summary>结束一次选区变换手势：点集 / 粗细 / 图片快照合并提交为一条 Manipulation 历史。</summary>
+        private void EndSelectionTransformGesture()
+        {
+            if (!_selectionTransformGestureActive) return;
+            _selectionTransformGestureActive = false;
+
+            Dictionary<UIElement, Tuple<ImageTransformSnapshot, ImageTransformSnapshot>> imageTransforms = null;
+            if (_selectionImageInitialSnapshots.Count > 0)
+            {
+                var changed = new Dictionary<UIElement, Tuple<ImageTransformSnapshot, ImageTransformSnapshot>>();
+                foreach (var pair in _selectionImageInitialSnapshots)
+                {
+                    ImageTransformSnapshot current = InkCanvasImageHelper.CaptureImageSnapshot(pair.Key);
+                    if (!InkCanvasImageHelper.ImageSnapshotsEqual(pair.Value, current))
+                        changed[pair.Key] = new Tuple<ImageTransformSnapshot, ImageTransformSnapshot>(pair.Value, current);
+                }
+                _selectionImageInitialSnapshots.Clear();
+                if (changed.Count > 0) imageTransforms = changed;
+            }
+
+            var points = StrokeManipulationHistory;
+            var attributes = DrawingAttributesHistory.Count > 0 ? DrawingAttributesHistory : null;
+            if ((points != null && points.Count > 0) || attributes != null || imageTransforms != null)
+            {
+                timeMachine.CommitSelectionTransformHistory(points, attributes, imageTransforms);
+                if (points != null)
+                {
+                    foreach (var item in points)
+                    {
+                        StrokeInitialHistory[item.Key] = item.Value.Item2;
+                    }
+                }
+            }
+
+            StrokeManipulationHistory = null;
+            DrawingAttributesHistory = new Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>>();
+            foreach (var item in DrawingAttributesHistoryFlag)
+            {
+                item.Value.Clear();
+            }
+            if (imageTransforms != null) MarkBoardImagesDirty();
+        }
+
         /// <summary>刷新当前选区的边框/手柄位置（画板无显示缩放：倍率恒 1；克隆模式隐藏手柄）。</summary>
         private void RefreshSelectionResizeAdorner()
         {
@@ -349,24 +394,17 @@ namespace InkCanvasForPDF.Board
             }
             foreach (Image image in InkCanvasImageHelper.GetSelectedImages(inkCanvas))
             {
+                RecordImageSnapshotBeforeMutation(image);
                 SelectionResizeHelper.ApplyImageCanvasTransform(image, m);
             }
             updateBorderStrokeSelectionControlLocation();   // 内含手柄层刷新
         }
 
-        /// <summary>结束缩放：复位状态、提交粗细属性历史、图片标脏、刷新 UI。</summary>
+        /// <summary>结束缩放：复位状态、结束手势并提交合并撤销条目、图片标脏、刷新 UI。</summary>
         private void EndSelectionResize()
         {
             _activeResizeHandle = SelectionResizeHandle.None;
-            if (DrawingAttributesHistory.Count > 0)
-            {
-                timeMachine.CommitStrokeDrawingAttributesHistory(DrawingAttributesHistory);
-                DrawingAttributesHistory = new Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>>();
-                foreach (var item in DrawingAttributesHistoryFlag)
-                {
-                    item.Value.Clear();
-                }
-            }
+            EndSelectionTransformGesture();
             if (InkCanvasImageHelper.GetSelectedImages(inkCanvas).Count > 0)
                 MarkBoardImagesDirty();
             updateBorderStrokeSelectionControlLocation();
@@ -405,6 +443,7 @@ namespace InkCanvasForPDF.Board
         private void GridInkCanvasSelectionCover_MouseDown(object sender, MouseButtonEventArgs e)
         {
             lastMousePoint = e.GetPosition(inkCanvas);
+            BeginSelectionTransformGesture();   // 按下起到抬起止的手势合并为一条撤销
             if (BeginSelectionResize(lastMousePoint))
             {
                 // 拖手柄缩放：遮罩平移不接管；捕获鼠标保证移出遮罩也能继续收到 Move/Up
@@ -421,10 +460,15 @@ namespace InkCanvasForPDF.Board
                 ImagesSelectionClone = InkCanvasImageHelper.CloneSelectedImages(inkCanvas);
                 inkCanvas.Select(new StrokeCollection());
                 StrokesSelectionClone = strokes.Clone();
-                inkCanvas.Strokes.Add(StrokesSelectionClone);
+                var prevCommitType = _currentCommitType;
+                _currentCommitType = CommitReason.CodeInput;   // 抑制 Strokes.Add 自动 UserInput 提交，统一手写合并条目（笔画+图片）
+                try { inkCanvas.Strokes.Add(StrokesSelectionClone); }
+                finally { _currentCommitType = prevCommitType; }
                 inkCanvas.Select(strokes, imageList);
                 isProgramChangeStrokeSelection = false;
+                timeMachine.CommitSelectionCloneHistory(StrokesSelectionClone, ImagesSelectionClone);
                 if (imageList.Count > 0) MarkBoardImagesDirty();   // 克隆产生的图片需要存档
+                else InkChanged?.Invoke();
             }
             else if (lastMousePoint.X < inkCanvas.GetSelectionBounds().Left ||
             lastMousePoint.Y < inkCanvas.GetSelectionBounds().Top ||
@@ -494,9 +538,10 @@ namespace InkCanvasForPDF.Board
             {
                 if (sender is UIElement element && element.IsMouseCaptured) element.ReleaseMouseCapture();
                 isGridInkCanvasSelectionCoverMouseDown = false;
-                EndSelectionResize();
+                EndSelectionResize();   // 内部结束手势并提交合并撤销条目
                 return;
             }
+            EndSelectionTransformGesture();   // 一次鼠标拖移手势 = 一条撤销
             isGridInkCanvasSelectionCoverMouseDown = false;
             if (InkCanvasImageHelper.IsNotCanvasElementSelected(inkCanvas))
             {
@@ -574,6 +619,8 @@ namespace InkCanvasForPDF.Board
             {
                 GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
                 _activeResizeHandle = SelectionResizeHandle.None;
+                _selectionTransformGestureActive = false;
+                _selectionImageInitialSnapshots.Clear();
                 RestoreToolAfterMediaInsert();   // 插入媒体后点空白取消选中 → 切回插入前的工具
             }
             else
@@ -616,24 +663,7 @@ namespace InkCanvasForPDF.Board
 
         private void GridInkCanvasSelectionCover_ManipulationCompleted(object sender, ManipulationCompletedEventArgs e)
         {
-            if (StrokeManipulationHistory?.Count > 0)
-            {
-                timeMachine.CommitStrokeManipulationHistory(StrokeManipulationHistory);
-                foreach (var item in StrokeManipulationHistory)
-                {
-                    StrokeInitialHistory[item.Key] = item.Value.Item2;
-                }
-                StrokeManipulationHistory = null;
-            }
-            if (DrawingAttributesHistory.Count > 0)
-            {
-                timeMachine.CommitStrokeDrawingAttributesHistory(DrawingAttributesHistory);
-                DrawingAttributesHistory = new Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>>();
-                foreach (var item in DrawingAttributesHistoryFlag)
-                {
-                    item.Value.Clear();
-                }
-            }
+            EndSelectionTransformGesture();   // 一次双指/单指触摸变换手势 = 一条撤销（点集 + 粗细 + 图片）
         }
 
         StrokeCollection StrokesSelectionClone = new StrokeCollection();
@@ -714,6 +744,7 @@ namespace InkCanvasForPDF.Board
                 TouchPoint touchPoint = e.GetTouchPoint(null);
                 centerPoint = touchPoint.Position;
                 lastTouchPointOnGridInkCanvasCover = touchPoint.Position;
+                BeginSelectionTransformGesture();   // 第一指落下起到全部抬起止的手势合并为一条撤销
 
                 if (isStrokeSelectionCloneOn)
                 {
@@ -723,9 +754,15 @@ namespace InkCanvasForPDF.Board
                     ImagesSelectionClone = InkCanvasImageHelper.CloneSelectedImages(inkCanvas);
                     inkCanvas.Select(new StrokeCollection());
                     StrokesSelectionClone = strokes.Clone();
-                    inkCanvas.Strokes.Add(StrokesSelectionClone);
+                    var prevCommitType = _currentCommitType;
+                    _currentCommitType = CommitReason.CodeInput;   // 抑制 Strokes.Add 自动 UserInput 提交，统一手写合并条目（笔画+图片）
+                    try { inkCanvas.Strokes.Add(StrokesSelectionClone); }
+                    finally { _currentCommitType = prevCommitType; }
                     inkCanvas.Select(strokes, imageList);
                     isProgramChangeStrokeSelection = false;
+                    timeMachine.CommitSelectionCloneHistory(StrokesSelectionClone, ImagesSelectionClone);
+                    if (imageList.Count > 0) MarkBoardImagesDirty();
+                    else InkChanged?.Invoke();
                 }
                 else
                 {
@@ -742,6 +779,7 @@ namespace InkCanvasForPDF.Board
         {
             dec.Remove(e.TouchDevice.Id);
             if (dec.Count >= 1) return;
+            EndSelectionTransformGesture();   // 全部手指抬起：结束手势并提交合并撤销条目（先于选区清理）
             if (_activeResizeHandle != SelectionResizeHandle.None)
             {
                 // 手柄缩放收尾：不走"点中坐标==抬起坐标"的选区外取消判断
