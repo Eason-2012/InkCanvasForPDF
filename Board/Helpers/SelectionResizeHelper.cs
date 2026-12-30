@@ -2,6 +2,8 @@
 
 using System;
 using System.Collections.Generic;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Ink;
@@ -180,17 +182,21 @@ namespace InkCanvasForPDF.Board.Helpers
         }
 
         /// <summary>图片以画布锚点为基准的精确变换（矩阵 canvasMatrix 为画布坐标系仿射）：
-        /// 布局位置 Left/Top 同步经矩阵变换，同一矩阵追加到 RenderTransform（本地坐标空间）末尾。
-        /// 行向量约定下全局显示点 = offset + p·R，取 offset' = M(offset)、R' = R·M 即得 显示点' = M(显示点)。</summary>
+        /// 布局位置 Left/Top 只经矩阵线性部分变换（offset' = L·offset，不含矩阵平移 OffsetX/OffsetY），
+        /// 完整矩阵追加到 RenderTransform（本地坐标空间）末尾（R' = R·M）。
+        /// 行向量约定下全局显示点 = offset + p·R，合成后 显示点' = M(显示点)：
+        /// offset' + R'(p) = L·offset + L·R(p) + t = M(offset + R(p))。</summary>
         public static void ApplyImageCanvasTransform(Image image, Matrix canvasMatrix)
         {
             double left = InkCanvas.GetLeft(image);
             double top = InkCanvas.GetTop(image);
             if (double.IsNaN(left)) left = 0;
             if (double.IsNaN(top)) top = 0;
-            Point pos = canvasMatrix.Transform(new Point(left, top));
-            InkCanvas.SetLeft(image, pos.X);
-            InkCanvas.SetTop(image, pos.Y);
+            // 只应用矩阵线性部分：offset' = L·offset（若误用 Transform 全量会多加矩阵平移，逐帧漂移飞走）
+            double newLeft = left * canvasMatrix.M11 + top * canvasMatrix.M21;
+            double newTop = left * canvasMatrix.M12 + top * canvasMatrix.M22;
+            InkCanvas.SetLeft(image, newLeft);
+            InkCanvas.SetTop(image, newTop);
 
             TransformGroup group = image.RenderTransform as TransformGroup;
             if (group == null)
@@ -199,6 +205,27 @@ namespace InkCanvasForPDF.Board.Helpers
                 image.RenderTransform = group;
             }
             group.Children.Add(new MatrixTransform(canvasMatrix));
+        }
+
+        private static readonly ConditionalWeakTable<InkCanvas, object> NativeSelectionAdornerHidden = new();
+
+        /// <summary>隐藏 WPF InkCanvas 内建的 InkCanvasSelectionAdorner（8 个原生选区手柄），
+        /// 避免与我们的缩放手柄双套并存。只置 Opacity=0，不动其 Visibility 绑定与内部逻辑；每画布只做一次。</summary>
+        public static void HideNativeSelectionAdorner(InkCanvas canvas)
+        {
+            if (NativeSelectionAdornerHidden.TryGetValue(canvas, out _)) return;
+            try
+            {
+                PropertyInfo prop = typeof(InkCanvas).GetProperty("SelectionAdorner",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
+                object adorner = prop?.GetValue(canvas);
+                if (adorner is UIElement element)
+                {
+                    element.Opacity = 0;
+                    NativeSelectionAdornerHidden.Add(canvas, new object());
+                }
+            }
+            catch { }
         }
     }
 

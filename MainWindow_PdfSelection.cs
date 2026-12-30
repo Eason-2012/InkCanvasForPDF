@@ -384,6 +384,7 @@ public partial class MainWindow
     private void RefreshSelectionResizeAdorner()
     {
         if (_selectionInkCanvas == null) return;
+        SelectionResizeHelper.HideNativeSelectionAdorner(_selectionInkCanvas);   // 隐藏 WPF 原生选区手柄，避免双套并存
         SelectionResizeAdorner? adorner = GetPageSelectionResizeAdorner(_selectionInkCanvas);
         if (adorner == null) return;
         double scale = _viewModel.DisplayScale;

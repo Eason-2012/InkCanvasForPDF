@@ -306,6 +306,7 @@ namespace InkCanvasForPDF.Board
         /// <summary>刷新当前选区的边框/手柄位置（画板无显示缩放：倍率恒 1；克隆模式隐藏手柄）。</summary>
         private void RefreshSelectionResizeAdorner()
         {
+            SelectionResizeHelper.HideNativeSelectionAdorner(inkCanvas);   // 隐藏 WPF 原生选区手柄，避免双套并存
             SelectionResizeAdorner adorner = SelectionResizeAdorner.GetOrCreate(SelectionResizeCanvas);
             if (isStrokeSelectionCloneOn)
             {
