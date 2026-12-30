@@ -876,6 +876,7 @@
                             PlacementTarget="{Binding ElementName=BoardGestureBtn}"
                             PopupAnimation="None"
                             StaysOpen="True">
+                            <Grid Background="#01000000">
                             <Border
                                 x:Name="BoardTwoFingerGestureBorder"
                                 Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -1007,6 +1008,7 @@
                                     </ikw:SimpleStackPanel>
                                 </ikw:SimpleStackPanel>
                             </Border>
+                            </Grid>
                         </Popup>
                         <Button
                             Width="60"
@@ -1130,6 +1132,7 @@
                             PlacementTarget="{Binding ElementName=BoardPen}"
                             PopupAnimation="None"
                             StaysOpen="True">
+                            <Grid Background="#01000000">
                             <Border
                                 x:Name="BoardPenPalette"
                                 Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -1491,6 +1494,7 @@
                                     </TabItem>
                                 </TabControl>
                             </Border>
+                            </Grid>
                         </Popup>
                         <Button
                             Width="60"
@@ -1536,6 +1540,7 @@
                             StaysOpen="True"
                             IsOpen="False"
                             PopupAnimation="None">
+                            <Grid Background="#01000000">
                             <Border x:Name="BoardEraserPaletteRoot"
                                 MinWidth="250"
                                 Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -1667,6 +1672,7 @@
                                     </Border>
                                 </ikw:SimpleStackPanel>
                             </Border>
+                            </Grid>
                         </Popup>
                         <Border Width="0" />
                         <Button
@@ -1713,6 +1719,7 @@
                             StaysOpen="True"
                             IsOpen="False"
                             PopupAnimation="None">
+                            <Grid Background="#01000000">
                             <Border
                                 x:Name="BoardBorderDrawShape"
                                 Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -1858,6 +1865,7 @@
                                     </UniformGrid>
                                 </ikw:SimpleStackPanel>
                             </Border>
+                            </Grid>
                         </Popup>
                         <Button
                             Width="60"

@@ -90,7 +90,7 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
         // 定位重算：宿主/栏尺寸任何变化（窗口缩放、缩放滑块、布局完成）都重新摆放栏
         Loaded += (_, _) => ReapplyPlacement();
         SizeChanged += (_, _) => ReapplyPlacement();
-        ViewboxFloatingBar.SizeChanged += (_, _) => ReapplyPlacement();
+        FloatingBarHitHost.SizeChanged += (_, _) => ReapplyPlacement();
                 Loaded += (_, _) =>
             {
                 // 启动恢复 + 文档打开回读共用回填（MainViewModel 构造 / ApplyDocumentMenuState 已装入记忆值）
@@ -187,10 +187,10 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
                     new Point(BorderFloatingBarMainControls.ActualWidth,
                               BorderFloatingBarMainControls.ActualHeight), out var br))
             {
-                kxLeft = tl.X - ViewboxFloatingBar.Margin.Left;
-                kyTop = tl.Y - ViewboxFloatingBar.Margin.Top;
-                kxRight = br.X - ViewboxFloatingBar.Margin.Left;
-                kyBottom = br.Y - ViewboxFloatingBar.Margin.Top;
+                kxLeft = tl.X - FloatingBarHitHost.Margin.Left;
+                kyTop = tl.Y - FloatingBarHitHost.Margin.Top;
+                kxRight = br.X - FloatingBarHitHost.Margin.Left;
+                kyBottom = br.Y - FloatingBarHitHost.Margin.Top;
                 visualW = br.X - tl.X;
             }
         }
@@ -207,7 +207,7 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
             ? Math.Max(0, _placementVerticalMargin - kyTop)                    // 顶部预设
             : Math.Max(0, ActualHeight - _placementVerticalMargin - kyBottom); // 底部预设
 
-        ViewboxFloatingBar.Margin = new Thickness(left, top, -2000, -200);
+        FloatingBarHitHost.Margin = new Thickness(left, top, -2000, -200);
     }
 
     /// <summary>把当前墨迹选项写入内存：菜单记忆字段（墨迹类型/颜色/粗细/不透明度/亮暗系/多指书写）不入
@@ -1289,7 +1289,7 @@ public void ApplyFloatBarText(bool show)
 
     // ────────── 自定义取色（复用设置页取色浮窗）──────────
 
-    private ColorPickerWindow? _penColorPickerWindow;
+    private ColorPickerPopup? _penColorPickerPopup;
     private DateTime _penColorPickerClosedAt;
     private bool _penColorPickerOpen;
 
@@ -1298,9 +1298,9 @@ public void ApplyFloatBarText(bool show)
     {
         if (Vm is not { } vm)
             return;
-        if (_penColorPickerWindow is { IsVisible: true })
+        if (_penColorPickerPopup is { IsVisible: true })
         {
-            _penColorPickerWindow.Close();
+            _penColorPickerPopup.Close();
             return;
         }
         if ((DateTime.UtcNow - _penColorPickerClosedAt).TotalMilliseconds < 300)
@@ -1316,18 +1316,18 @@ public void ApplyFloatBarText(bool show)
             UpdateInkColorCheckmarks(InkToolViewModel.CustomColorIndex);
             RefreshInkPreview();
         };
-        var window = new ColorPickerWindow(panel);
-        window.Closed += (_, _) =>
+        var popup = new ColorPickerPopup(panel);
+        popup.Closed += (_, _) =>
         {
             _penColorPickerOpen = false;
             _penColorPickerClosedAt = DateTime.UtcNow;
-            _penColorPickerWindow = null;
+            _penColorPickerPopup = null;
             RecordRecentInkColor(vm);
             SaveInkOptions();
         };
-        _penColorPickerWindow = window;
+        _penColorPickerPopup = popup;
         _penColorPickerOpen = true;
-        window.ShowNear(sender as FrameworkElement ?? this, Window.GetWindow(this));
+        popup.ShowNear(sender as FrameworkElement ?? this);
     }
 
     /// <summary>关闭取色窗时记录当前自定义色：去重置顶，最多保留 8 个（与设置页最近强调色同款）。</summary>

@@ -25,7 +25,7 @@ namespace InkCanvasForPDF.Board
         private static readonly double[] BoardWidthSteps = { 3, 7, 10, 15, 25 };
         private static ImageBrush _boardColorWheelBrush;
 
-        private ColorPickerWindow _boardPenColorPickerWindow;
+        private ColorPickerPopup _boardPenColorPickerPopup;
         private DateTime _boardPenColorPickerClosedAt;
         private bool _boardPenColorPickerOpen;
 
@@ -262,14 +262,14 @@ namespace InkCanvasForPDF.Board
         private void BtnColorBlue_Click(object sender, RoutedEventArgs e) => CheckLastColor(9);
         private void BtnColorPurple_Click(object sender, RoutedEventArgs e) => CheckLastColor(10);
 
-        // ────────── 自定义取色（复用 ColorPickerPanel / ColorPickerWindow，带最近颜色历史）──────────
+        // ────────── 自定义取色（复用 ColorPickerPanel / ColorPickerPopup，带最近颜色历史）──────────
 
         /// <summary>光谱圆点击：打开/关闭取色浮窗；拖动取色即时更新画板笔色与预览（不关墨迹菜单），关闭时记录最近色并保存。</summary>
         private void BoardPenColorCustom_MouseUp(object sender, MouseButtonEventArgs e)
         {
-            if (_boardPenColorPickerWindow is { IsVisible: true })
+            if (_boardPenColorPickerPopup is { IsVisible: true })
             {
-                _boardPenColorPickerWindow.Close();
+                _boardPenColorPickerPopup.Close();
                 return;
             }
             if ((DateTime.UtcNow - _boardPenColorPickerClosedAt).TotalMilliseconds < 300)
@@ -287,20 +287,20 @@ namespace InkCanvasForPDF.Board
                 ApplyBoardPaletteColors();
                 RefreshBoardInkPreview();
             };
-            var window = new ColorPickerWindow(panel);
-            window.Closed += (_, _) =>
+            var popup = new ColorPickerPopup(panel);
+            popup.Closed += (_, _) =>
             {
                 _boardPenColorPickerOpen = false;
                 _boardPenColorPickerClosedAt = DateTime.UtcNow;
-                _boardPenColorPickerWindow = null;
+                _boardPenColorPickerPopup = null;
                 RecordBoardRecentInkColor();
                 SaveSettingsToFile();
                 if (Vm is { } vm2)
                     SettingsService.Save(vm2.Settings);
             };
-            _boardPenColorPickerWindow = window;
+            _boardPenColorPickerPopup = popup;
             _boardPenColorPickerOpen = true;
-            window.ShowNear(sender as FrameworkElement ?? this, Window.GetWindow(this));
+            popup.ShowNear(sender as FrameworkElement ?? this);
         }
 
         /// <summary>关闭取色窗时记录当前自定义色：去重置顶，最多保留 8 个（与 PDF/设置页最近颜色同款，共用 RecentInkColors）。</summary>
