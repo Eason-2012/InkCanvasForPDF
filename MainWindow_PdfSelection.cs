@@ -43,6 +43,7 @@ public partial class MainWindow
             IconStrokeSelectionClone.SetResourceReference(TextBlock.ForegroundProperty, "FloatBarBackground");
             isStrokeSelectionCloneOn = true;
         }
+        if (_selectionInkCanvas != null) updateBorderStrokeSelectionControlLocation();   // 克隆模式切换 → 手柄显隐跟随
     }
 
     private void BorderStrokeSelectionCloneToBoardOrNewPage_Click(object sender, RoutedEventArgs e)
@@ -249,6 +250,7 @@ public partial class MainWindow
         }
 
         CommitDrawingAttributesHistoryIfAny();
+        updateBorderStrokeSelectionControlLocation();   // 旋转/翻转后选区边界变化 → 手柄与工具栏跟随
     }
 
     private void ApplyImageMatrixTransform(Image image, Matrix matrix, Point center, double transX = 0, double transY = 0)
@@ -360,10 +362,127 @@ public partial class MainWindow
     bool isGridInkCanvasSelectionCoverMouseDown = false;
     private Point lastMousePoint;
 
+    // ────────── 选区缩放手柄（拖边 = 单轴自由拉伸，拖角 = 等比缩放；墨迹 + 图片共用）──────────
+
+    private SelectionResizeHandle _activeResizeHandle = SelectionResizeHandle.None;
+    private Point _lastResizePoint;
+    private const double SelectionResizeMinSize = 4.0;
+
+    /// <summary>取页面画布所在页 Grid 内的手柄层 Canvas（与选择遮罩同级，名称 SelectionResizeCanvas）。</summary>
+    private static Canvas? GetPageSelectionResizeCanvas(InkCanvas inkCanvas)
+        => inkCanvas.Parent is Panel host
+            ? host.Children.OfType<Canvas>().FirstOrDefault(c => c.Name == "SelectionResizeCanvas")
+            : null;
+
+    private static SelectionResizeAdorner? GetPageSelectionResizeAdorner(InkCanvas inkCanvas)
+    {
+        Canvas? canvas = GetPageSelectionResizeCanvas(inkCanvas);
+        return canvas == null ? null : SelectionResizeAdorner.GetOrCreate(canvas);
+    }
+
+    /// <summary>刷新当前选区的边框/手柄位置（克隆模式下隐藏手柄，走原克隆拖动）。</summary>
+    private void RefreshSelectionResizeAdorner()
+    {
+        if (_selectionInkCanvas == null) return;
+        SelectionResizeAdorner? adorner = GetPageSelectionResizeAdorner(_selectionInkCanvas);
+        if (adorner == null) return;
+        double scale = _viewModel.DisplayScale;
+        if (isStrokeSelectionCloneOn)
+        {
+            adorner.Update(Rect.Empty, scale);
+            return;
+        }
+        adorner.Update(SelectionResizeHelper.GetSelectionBounds(_selectionInkCanvas), scale);
+    }
+
+    /// <summary>命中手柄则进入缩放（克隆模式下不响应手柄）。</summary>
+    private bool BeginSelectionResize(Point canvasPoint)
+    {
+        if (_selectionInkCanvas == null || isStrokeSelectionCloneOn) return false;
+        SelectionResizeAdorner? adorner = GetPageSelectionResizeAdorner(_selectionInkCanvas);
+        if (adorner == null) return false;
+        SelectionResizeHandle handle = adorner.HitTest(canvasPoint);
+        if (handle == SelectionResizeHandle.None) return false;
+        _activeResizeHandle = handle;
+        _lastResizePoint = canvasPoint;
+        return true;
+    }
+
+    /// <summary>应用一帧缩放：笔画点集 + 笔画粗细 + 选中图片同步按同一矩阵缩放。</summary>
+    private void ApplySelectionResize(Vector canvasDelta)
+    {
+        if (_selectionInkCanvas == null || _activeResizeHandle == SelectionResizeHandle.None) return;
+        Rect bounds = SelectionResizeHelper.GetSelectionBounds(_selectionInkCanvas);
+        if (!SelectionResizeHelper.TryBuildStep(_activeResizeHandle, bounds, canvasDelta,
+                SelectionResizeMinSize, out Matrix m, out double sx, out double sy))
+            return;
+
+        foreach (Stroke stroke in _selectionInkCanvas.GetSelectedStrokes())
+        {
+            stroke.Transform(m, false);
+            try
+            {
+                stroke.DrawingAttributes.Width *= sx;
+                stroke.DrawingAttributes.Height *= sy;
+            }
+            catch { }
+        }
+        foreach (Image image in InkCanvasImageHelper.GetSelectedImages(_selectionInkCanvas))
+        {
+            SelectionResizeHelper.ApplyImageCanvasTransform(image, m);
+        }
+        updateBorderStrokeSelectionControlLocation();   // 内含手柄层刷新
+    }
+
+    /// <summary>结束缩放：复位状态、提交粗细属性历史、刷新 UI。</summary>
+    private void EndSelectionResize()
+    {
+        _activeResizeHandle = SelectionResizeHandle.None;
+        CommitDrawingAttributesHistoryIfAny();
+        updateBorderStrokeSelectionControlLocation();
+    }
+
+    /// <summary>悬停手柄时的缩放光标（按选区页旋转角 90/270 交换两轴方向）。</summary>
+    private void UpdateSelectionResizeCursor(Point canvasPoint, FrameworkElement cover)
+    {
+        SelectionResizeAdorner? adorner = _selectionInkCanvas == null ? null : GetPageSelectionResizeAdorner(_selectionInkCanvas);
+        SelectionResizeHandle handle = adorner == null ? SelectionResizeHandle.None : adorner.HitTest(canvasPoint);
+
+        Cursor? cursor = null;
+        bool swapAxes = SelectionPageRotation is 90 or 270;
+        switch (handle)
+        {
+            case SelectionResizeHandle.MiddleLeft:
+            case SelectionResizeHandle.MiddleRight:
+                cursor = swapAxes ? Cursors.SizeNS : Cursors.SizeWE;
+                break;
+            case SelectionResizeHandle.TopCenter:
+            case SelectionResizeHandle.BottomCenter:
+                cursor = swapAxes ? Cursors.SizeWE : Cursors.SizeNS;
+                break;
+            case SelectionResizeHandle.TopLeft:
+            case SelectionResizeHandle.BottomRight:
+                cursor = swapAxes ? Cursors.SizeNESW : Cursors.SizeNWSE;
+                break;
+            case SelectionResizeHandle.TopRight:
+            case SelectionResizeHandle.BottomLeft:
+                cursor = swapAxes ? Cursors.SizeNWSE : Cursors.SizeNESW;
+                break;
+        }
+        cover.Cursor = cursor;
+    }
+
     private void GridInkCanvasSelectionCover_MouseDown(object sender, MouseButtonEventArgs e)
     {
         if (_selectionInkCanvas == null) return;
         lastMousePoint = e.GetPosition(_selectionInkCanvas);
+        if (BeginSelectionResize(lastMousePoint))
+        {
+            // 拖手柄缩放：遮罩平移不接管；捕获鼠标保证移出遮罩也能继续收到 Move/Up
+            isGridInkCanvasSelectionCoverMouseDown = false;
+            (sender as UIElement)?.CaptureMouse();
+            return;
+        }
         isGridInkCanvasSelectionCoverMouseDown = true;
         if (isStrokeSelectionCloneOn)
         {
@@ -391,8 +510,21 @@ public partial class MainWindow
 
     private void GridInkCanvasSelectionCover_MouseMove(object sender, MouseEventArgs e)
     {
-        if (isGridInkCanvasSelectionCoverMouseDown == false || _selectionInkCanvas == null) return;
+        if (_selectionInkCanvas == null) return;
         Point mousePoint = e.GetPosition(_selectionInkCanvas);
+        if (_activeResizeHandle != SelectionResizeHandle.None)
+        {
+            // 拖手柄缩放：只做缩放，不走平移
+            Vector d = new Vector(mousePoint.X - _lastResizePoint.X, mousePoint.Y - _lastResizePoint.Y);
+            _lastResizePoint = mousePoint;
+            if (d.X != 0 || d.Y != 0) ApplySelectionResize(d);
+            return;
+        }
+        if (isGridInkCanvasSelectionCoverMouseDown == false)
+        {
+            if (sender is FrameworkElement cover) UpdateSelectionResizeCursor(mousePoint, cover);
+            return;
+        }
         Vector trans = new Vector(mousePoint.X - lastMousePoint.X, mousePoint.Y - lastMousePoint.Y);
         lastMousePoint = mousePoint;
         Rect bounds = _selectionInkCanvas.GetSelectionBounds();
@@ -430,6 +562,13 @@ public partial class MainWindow
     private void GridInkCanvasSelectionCover_MouseUp(object sender, MouseButtonEventArgs e)
     {
         if (_selectionInkCanvas == null) return;
+        if (_activeResizeHandle != SelectionResizeHandle.None)
+        {
+            if (sender is UIElement element && element.IsMouseCaptured) element.ReleaseMouseCapture();
+            isGridInkCanvasSelectionCoverMouseDown = false;
+            EndSelectionResize();
+            return;
+        }
         isGridInkCanvasSelectionCoverMouseDown = false;
         if (InkCanvasImageHelper.IsNotCanvasElementSelected(_selectionInkCanvas))
         {
@@ -472,6 +611,7 @@ public partial class MainWindow
         {
             HidePageSelectionCover(inkCanvas);
             BorderStrokeSelectionControl.Visibility = Visibility.Collapsed;
+            _activeResizeHandle = SelectionResizeHandle.None;
         }
         else
         {
@@ -504,6 +644,7 @@ public partial class MainWindow
 
         if (borderTop > 60) borderTop -= 60;
         BorderStrokeSelectionControl.Margin = new Thickness(borderLeft, borderTop, 0, 0);
+        RefreshSelectionResizeAdorner();
     }
 
     private void GridInkCanvasSelectionCover_ManipulationStarting(object sender, ManipulationStartingEventArgs e)
@@ -536,6 +677,13 @@ public partial class MainWindow
     {
         try
         {
+            // 单指落在缩放手柄上：本手势只做手柄缩放（第二指加入时 PreviewTouchDown 已复位标志回退双指手势）
+            if (_selectionInkCanvas != null && _activeResizeHandle != SelectionResizeHandle.None && dec.Count == 1)
+            {
+                Vector handleDelta = ToCanvasTranslation(e.DeltaManipulation.Translation);
+                if (handleDelta.X != 0 || handleDelta.Y != 0) ApplySelectionResize(handleDelta);
+                return;
+            }
             if (dec.Count >= 1 && _selectionInkCanvas != null)
             {
                 ManipulationDelta md = e.DeltaManipulation;
@@ -637,6 +785,14 @@ public partial class MainWindow
                 _selectionInkCanvas.Select(strokes, imageList);
                 isProgramChangeStrokeSelection = false;
             }
+            else
+            {
+                BeginSelectionResize(e.GetTouchPoint(_selectionInkCanvas).Position);   // 单指落在手柄 → 进入手柄缩放
+            }
+        }
+        else
+        {
+            _activeResizeHandle = SelectionResizeHandle.None;   // 第二指加入 → 退出单指手柄缩放，交回双指手势
         }
     }
 
@@ -645,6 +801,15 @@ public partial class MainWindow
         if (_selectionInkCanvas == null) return;
         dec.Remove(e.TouchDevice.Id);
         if (dec.Count >= 1) return;
+        if (_activeResizeHandle != SelectionResizeHandle.None)
+        {
+            // 手柄缩放收尾：不走"点中坐标==抬起坐标"的选区外取消判断
+            EndSelectionResize();
+            isProgramChangeStrokeSelection = false;
+            StrokesSelectionClone = new StrokeCollection();
+            ImagesSelectionClone = new List<Image>();
+            return;
+        }
         isProgramChangeStrokeSelection = false;
         if (lastTouchPointOnGridInkCanvasCover == e.GetTouchPoint(null).Position)
         {
@@ -874,6 +1039,7 @@ public partial class MainWindow
         }
         _selectionInkCanvas = null;
         BorderStrokeSelectionControl.Visibility = Visibility.Collapsed;
+        _activeResizeHandle = SelectionResizeHandle.None;
         StrokeManipulationHistory = null;
         // 克隆模式与手势状态全套复位（ICA 切工具即退出选择语义）
         isStrokeSelectionCloneOn = false;

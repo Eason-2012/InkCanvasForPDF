@@ -484,6 +484,10 @@
                                                 PreviewTouchDown="GridInkCanvasSelectionCover_PreviewTouchDown"
                                                 PreviewTouchUp="GridInkCanvasSelectionCover_PreviewTouchUp"
                                                 Visibility="Collapsed" />
+                                            <!-- 选区缩放手柄层：可见、不参与命中（命中判定由遮罩事件用同一套公式计算），显隐跟随遮罩 -->
+                                            <Canvas x:Name="SelectionResizeCanvas"
+                                                    IsHitTestVisible="False"
+                                                    Visibility="{Binding ElementName=GridInkCanvasSelectionCover, Path=Visibility}" />
                                         </Grid>
                                     </DataTemplate>
                                     <!-- 共享宿主样式：避免每个页槽各自创建一份 Style/Trigger（1 万页时省大量对象） -->

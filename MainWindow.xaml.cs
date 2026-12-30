@@ -404,6 +404,8 @@ public partial class MainWindow : Window
                 UpdateEraserShapes();   // 缩放变化时 EraserShape 页面坐标需反向补偿，保持屏幕擦除洞恒定
                 RefreshTimePressureArmed();   // 时间笔锋针尖宽度按 DisplayScale 换算，缩放时同步
                 _inkToShape.DisplayScale = _viewModel.DisplayScale;   // 墨迹纠正尺寸阈值随缩放换算
+                if (_viewModel.InkTool.ActiveTool == InkToolMode.Select)
+                    updateBorderStrokeSelectionControlLocation();   // 缩放变化 → 选区手柄按新比例重排（屏幕尺寸恒定）
             }
             else if (e.PropertyName == nameof(MainViewModel.IsSettingsVisible))
             {

@@ -75,6 +75,11 @@
                 PreviewTouchDown="GridInkCanvasSelectionCover_PreviewTouchDown"
                 PreviewTouchUp="GridInkCanvasSelectionCover_PreviewTouchUp"
                 Visibility="Visible" />
+            <!-- 选区缩放手柄层：可见、不参与命中（命中判定由遮罩事件用同一套公式计算），显隐跟随遮罩 -->
+            <Canvas
+                x:Name="SelectionResizeCanvas"
+                IsHitTestVisible="False"
+                Visibility="{Binding ElementName=GridInkCanvasSelectionCover, Path=Visibility}" />
             <Border
                 x:Name="BorderStrokeSelectionControl"
                 Height="80"
