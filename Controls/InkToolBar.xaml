@@ -167,7 +167,7 @@
                                                         Toggled="InkToShapeToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
                                                 <!--  行2：墨迹预览（真实 InkCanvas，双波笔迹，禁命中测试）  -->
-                                                <InkCanvas x:Name="PreviewInkHard" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <InkCanvas x:Name="PreviewInkHard" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <!--  行3：粗细（5 档点靠右 + 滑块 + 数值）  -->
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
@@ -293,7 +293,7 @@
                                                         MinWidth="0" OffContent="" OnContent=""
                                                         Toggled="InkToShapeToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
-                                                <InkCanvas x:Name="PreviewInkSoft" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <InkCanvas x:Name="PreviewInkSoft" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -413,7 +413,7 @@
                                                         MinWidth="0" OffContent="" OnContent=""
                                                         Toggled="MultiFingerToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
-                                                <InkCanvas x:Name="PreviewInkHighlighter" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <InkCanvas x:Name="PreviewInkHighlighter" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />

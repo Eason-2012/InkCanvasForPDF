@@ -446,6 +446,7 @@ public sealed class TimePressureController
         public double LastSampleElapsedMs;   // 最近一次收点时刻（僵死判定用：有它才说明会话仍在收点）
         public bool InProgress;
         public bool Frozen;             // 停止收点（保留已采样本）：双指手势保留墨迹时由宿主置位
+        public bool Translucent;   // 会话开始时的笔刷是否半透明（荧光笔）：交接必须同帧隐藏湿墨，避免两层 alpha 叠加发亮
         public long Token;   // 会话令牌：延迟清理只在令牌仍匹配时生效，防误杀同设备的下一笔
     }
 
@@ -736,7 +737,14 @@ public sealed class TimePressureController
 
     internal void BeginStroke(int deviceId, int tabletDeviceId)
     {
-        var session = new DeviceSession { DeviceId = deviceId, TabletDeviceId = tabletDeviceId, InProgress = true };
+        var config = Volatile.Read(ref _renderConfig);
+        var session = new DeviceSession
+        {
+            DeviceId = deviceId,
+            TabletDeviceId = tabletDeviceId,
+            InProgress = true,
+            Translucent = config != null && config.WetAttributes.Color.A < 255,
+        };
         lock (_sync)
         {
             session.Token = ++_sessionToken;
@@ -744,7 +752,6 @@ public sealed class TimePressureController
             session.Clock.Restart();
         }
         // 直接投递渲染线程建层并画首帧：不再经 UI 线程排队（UI 忙时首帧延迟高）
-        var config = Volatile.Read(ref _renderConfig);
         _overlay.RunOnRender(() => BeginRenderSession(deviceId, session.Token, config));
     }
 
@@ -1453,6 +1460,7 @@ public sealed class TimePressureController
     private void EndSession(int deviceId)
     {
         bool removed;
+        bool translucent = false;
         long token = -1;
         lock (_sync)
         {
@@ -1460,6 +1468,7 @@ public sealed class TimePressureController
             {
                 removed = true;
                 token = session.Token;
+                translucent = session.Translucent;
                 session.InProgress = false;
             }
             else
@@ -1467,11 +1476,24 @@ public sealed class TimePressureController
             if (_primaryDeviceId == deviceId)
                 _primaryDeviceId = -1;
         }
-        if (removed)
+        if (!removed)
+            return;
+        if (translucent)
+        {
+            // 半透明笔（荧光笔）：湿墨与干墨都半透明，延迟隐藏会让两层 alpha 叠加发亮；
+            // 干墨已在同一 UI 线程调用栈提交（CommitSelfDrawnStroke/FreezeFinalize），立即同步隐藏湿墨（同帧切换、无重叠无空白），再投递清层。
+            bool idle;
+            lock (_sync)
+                idle = _sessions.Count == 0;
+            if (idle)
+                OnUi(() => _overlay.SetDisplayVisible(false));
+            _overlay.RunOnRender(() => EndRenderSession(deviceId, token));
+        }
+        else
         {
             RequestHideWhenRendered(deviceId, token);
-            OnUi(() => SessionEnded?.Invoke(deviceId));   // 宿主据此移除同设备残留的预览视觉（僵尸笔兜底）
         }
+        OnUi(() => SessionEnded?.Invoke(deviceId));   // 宿主据此移除同设备残留的预览视觉（僵尸笔兜底）
     }
 
     /// <summary>干墨交接：先画湿墨末帧并等渲染线程提交、再等 UI 干墨渲染上屏，最后隐藏并清层（无活动会话时隐藏整体）。</summary>

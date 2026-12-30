@@ -402,17 +402,18 @@ namespace InkCanvasForPDF.Board
             return da;
         }
 
-        /// <summary>把波形点按画布实际尺寸缩放（留 6px 上下内边距保持波形起伏）。</summary>
+        /// <summary>把波形点按画布实际尺寸缩放（四周留 18px 内边距，供粗笔尖完整显示）。</summary>
         private static void UpdateBoardPreviewCanvas(InkCanvas canvas, Point[] wave, DrawingAttributes da)
         {
             double w = canvas.ActualWidth > 1 ? canvas.ActualWidth : 280;
-            double h = canvas.ActualHeight > 1 ? canvas.ActualHeight : 64;
-            const double yPad = 6;
-            double sx = w / 300.0;
+            double h = canvas.ActualHeight > 1 ? canvas.ActualHeight : 88;
+            const double xPad = 18;
+            const double yPad = 18;
+            double sx = (w - xPad * 2) / 280.0;
             double sy = (h - yPad * 2) / 60.0;
             var points = new StylusPointCollection();
             foreach (var p in wave)
-                points.Add(new StylusPoint(p.X * sx, yPad + p.Y * sy));
+                points.Add(new StylusPoint(xPad + (p.X - 10) * sx, yPad + p.Y * sy));
             canvas.Strokes.Add(new Stroke(points, da));
         }
 

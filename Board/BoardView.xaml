@@ -21,6 +21,13 @@
                 <ResourceDictionary Source="Resources/IconImageDictionary.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Light-Board.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!--  画板底部三条墨迹栏统一投影（参数与取色弹层 ColorPickerPopup 一致：BlurRadius 18 / ShadowDepth 0 / Opacity 0.3 / Black）  -->
+            <DropShadowEffect
+                x:Key="BoardBarShadowEffect"
+                BlurRadius="18"
+                Color="Black"
+                Opacity="0.3"
+                ShadowDepth="0" />
             <!--  FloatBar 画刷不再兜底：App 级 Theme/Light-Dark.xaml 常驻且为用户指定色，画板与 PDF 同源随主题切换  -->
         </ResourceDictionary>
     </UserControl.Resources>
@@ -695,6 +702,7 @@
                     Height="55"
                     Margin="3,0,0,0"
                     Background="Transparent"
+                    Effect="{StaticResource BoardBarShadowEffect}"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">
@@ -806,6 +814,7 @@
                     x:Name="BlackboardCenterSide"
                     Height="55"
                     Background="Transparent"
+                    Effect="{StaticResource BoardBarShadowEffect}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">
@@ -1168,7 +1177,7 @@
                                                 <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="停顿纠正" />
                                                 <ui:ToggleSwitch x:Name="ToggleSwitchEnablePauseInkToShape" MinWidth="0" OffContent="" OnContent="" Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
                                             </ikw:SimpleStackPanel>
-                                            <InkCanvas x:Name="BoardPreviewInkHard" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <InkCanvas x:Name="BoardPreviewInkHard" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1279,7 +1288,7 @@
                                                 <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="停顿纠正" />
                                                 <ui:ToggleSwitch x:Name="ToggleSwitchEnablePauseInkToShapeSoft" MinWidth="0" OffContent="" OnContent="" Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
                                             </ikw:SimpleStackPanel>
-                                            <InkCanvas x:Name="BoardPreviewInkSoft" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <InkCanvas x:Name="BoardPreviewInkSoft" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1384,7 +1393,7 @@
                                     </TabItem>
                                     <TabItem Header="荧光笔">
                                         <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
-                                            <InkCanvas x:Name="BoardPreviewInkHighlighter" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <InkCanvas x:Name="BoardPreviewInkHighlighter" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1963,6 +1972,7 @@
                     Height="55"
                     Margin="0,0,3,0"
                     Background="Transparent"
+                    Effect="{StaticResource BoardBarShadowEffect}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">
