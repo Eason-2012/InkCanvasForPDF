@@ -4,7 +4,7 @@
 #endif
 
 #define MyAppName "InkCanvasForPDF"
-#define MyAppVersion "v1.0.100.2-Dev"
+#define MyAppVersion "v1.0.101.0-Dev"
 #define MyAppPublisher "@Eason-2012"
 #define MyAppURL "https://github.com/Eason-2012/InkCanvasForPDF"
 #define MyAppExeName "InkCanvasForPDF.exe"
