@@ -95,6 +95,8 @@ public sealed class TimePressureOverlay : FrameworkElement
 {
     private readonly Dispatcher _uiDispatcher = Dispatcher.CurrentDispatcher;
     private readonly Dictionary<int, SessionLayer> _layers = new();
+    private readonly ContainerVisual _uiRoot = new();              // UI 线程半透明（荧光笔）湿墨层（与干墨同 MediaContext，同帧原子切换）
+    private readonly Dictionary<int, SessionLayer> _uiLayers = new();   // 仅 UI 线程访问
     private ContainerVisual? _root;
     private HostVisual? _hostVisual;
     private VisualTarget? _visualTarget;
@@ -115,17 +117,27 @@ public sealed class TimePressureOverlay : FrameworkElement
     {
         IsHitTestVisible = false;
         ClipToBounds = true;   // 湿墨裁剪到本页：InkCanvas 自身 ClipToBounds=true 会裁干墨，叠加层若不裁，越界湿墨会盖到相邻页面（松手后随清空消失，形成"跨画布又消失"的假象）
+        AddVisualChild(_uiRoot);
     }
 
     protected override int VisualChildrenCount
-        => _hostVisual != null || (!_useRenderThread && _root != null) ? 1 : 0;
+    {
+        get
+        {
+            int count = 1;   // _uiRoot 始终存在
+            if (_hostVisual != null || (!_useRenderThread && _root != null))
+                count++;
+            return count;
+        }
+    }
 
     protected override Visual GetVisualChild(int index)
     {
-        if (_hostVisual != null)
-            return _hostVisual;
-        if (!_useRenderThread && _root != null)
-            return _root;
+        if (index == 0)
+            return _uiRoot;
+        bool hasMain = _hostVisual != null || (!_useRenderThread && _root != null);
+        if (index == 1 && hasMain)
+            return _hostVisual != null ? _hostVisual : _root!;
         throw new ArgumentOutOfRangeException(nameof(index));
     }
 
@@ -328,6 +340,33 @@ public sealed class TimePressureOverlay : FrameworkElement
     /// <summary>打开该设备生长层的绘制上下文（每帧调用会清空并重绘生长段；仅渲染线程调用）。</summary>
     internal DrawingContext OpenGrowing(SessionLayer layer) => layer.Growing.RenderOpen();
 
+    /// <summary>为设备建立（或重建）UI 线程半透明湿墨层（仅 UI 线程调用；与渲染线程的 _layers 隔离）。</summary>
+    internal SessionLayer? AddUiSessionLayer(int deviceId)
+    {
+        RemoveUiSessionLayer(deviceId);
+        var layer = new SessionLayer();
+        layer.Root.Children.Add(layer.Growing);
+        _uiRoot.Children.Add(layer.Root);
+        _uiLayers[deviceId] = layer;
+        return layer;
+    }
+
+    /// <summary>移除设备的 UI 线程半透明湿墨层（仅 UI 线程调用）。</summary>
+    internal void RemoveUiSessionLayer(int deviceId)
+    {
+        if (!_uiLayers.Remove(deviceId, out var layer))
+            return;
+        _uiRoot.Children.Remove(layer.Root);
+        ClearLayer(layer);
+    }
+
+    /// <summary>清空全部 UI 线程半透明湿墨层（Detach 用）。</summary>
+    internal void ClearUiLayers()
+    {
+        foreach (var deviceId in new List<int>(_uiLayers.Keys))
+            RemoveUiSessionLayer(deviceId);
+    }
+
     /// <summary>清空全部设备的内容（投递到渲染线程原地清空，不增删视觉树，避免布局抖动）。</summary>
     public void Clear() => RunOnRender(ClearCore);
 
@@ -395,6 +434,12 @@ public sealed class TimePressureController
     private DispatcherTimer? _frameTimer;
     private int _renderRequested;
     private WetRenderConfig? _renderConfig;
+
+    // 半透明（荧光笔）湿墨：UI 线程渲染上下文（与干墨同一 UI MediaContext，抬笔同帧原子切换）
+    private readonly Dictionary<int, UiRenderSession> _uiSessions = new();
+    private DispatcherTimer? _uiFrameTimer;
+    private int _uiRenderRequested;
+    private int _uiSessionCount;   // 仅 UI 线程增减，其他线程 Volatile.Read
 
     private int _primaryDeviceId = -1;        // InkCanvas 原生收墨的那支（首个落笔设备）
     private int _frozenPrimaryDeviceId = -1;  // 双指手势冻结时刻的主设备（定格清场后恢复用）
@@ -464,6 +509,17 @@ public sealed class TimePressureController
         public DrawingAttributes? WetSource;   // WetAttributes 克隆自哪个配置 DA（引用变化时刷新）
     }
 
+    /// <summary>半透明（荧光笔）会话的 UI 线程渲染状态（仅 UI 线程访问）。</summary>
+    private sealed class UiRenderSession
+    {
+        public int DeviceId;
+        public long Token;
+        public DeviceSession Session = null!;
+        public TimePressureOverlay.SessionLayer Layer = null!;
+        public DrawingAttributes? WetAttributes;
+        public DrawingAttributes? WetSource;   // WetAttributes 克隆自哪个配置 DA（引用变化时刷新）
+    }
+
     public TimePressureController(InkCanvas canvas)
     {
         _canvas = canvas;
@@ -482,6 +538,10 @@ public sealed class TimePressureController
     {
         AbortStroke();
         _overlay.SetDisplayVisible(false);
+        _uiSessions.Clear();
+        _uiSessionCount = 0;
+        StopUiFrameClock();
+        _overlay.ClearUiLayers();
         _overlay.PostRenderCleanup(() =>
         {
             _renderSessions.Clear();
@@ -738,21 +798,30 @@ public sealed class TimePressureController
     internal void BeginStroke(int deviceId, int tabletDeviceId)
     {
         var config = Volatile.Read(ref _renderConfig);
+        bool translucent = config != null && config.WetAttributes.Color.A < 255;
         var session = new DeviceSession
         {
             DeviceId = deviceId,
             TabletDeviceId = tabletDeviceId,
             InProgress = true,
-            Translucent = config != null && config.WetAttributes.Color.A < 255,
+            Translucent = translucent,
         };
         lock (_sync)
         {
             session.Token = ++_sessionToken;
-            _sessions[deviceId] = session;   // 同设备重复落笔：旧会话被替换（视觉层在 BeginRenderSession 内重建）
+            _sessions[deviceId] = session;   // 同设备重复落笔：旧会话被替换（视觉层在 Begin*RenderSession 内重建）
             session.Clock.Restart();
         }
-        // 直接投递渲染线程建层并画首帧：不再经 UI 线程排队（UI 忙时首帧延迟高）
-        _overlay.RunOnRender(() => BeginRenderSession(deviceId, session.Token, config));
+        if (translucent)
+        {
+            // 半透明笔（荧光笔）：走 UI 线程渲染层（与干墨同一 UI MediaContext，抬笔同帧原子切换）
+            _uiDispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() => BeginUiRenderSession(deviceId, session.Token, config)));
+        }
+        else
+        {
+            // 直接投递渲染线程建层并画首帧：不再经 UI 线程排队（UI 忙时首帧延迟高）
+            _overlay.RunOnRender(() => BeginRenderSession(deviceId, session.Token, config));
+        }
     }
 
     internal void AppendSamples(int deviceId, StylusPointCollection points)
@@ -1050,6 +1119,8 @@ public sealed class TimePressureController
     /// <summary>新采样到达时合并触发一次立即渲染（笔线程/任意线程调用）。</summary>
     private void RequestRender()
     {
+        if (Volatile.Read(ref _uiSessionCount) > 0 && Interlocked.Exchange(ref _uiRenderRequested, 1) == 0)
+            _uiDispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(RenderUiAllPending));
         if (Interlocked.Exchange(ref _renderRequested, 1) == 0)
             _overlay.RunOnRender(RenderAllPending);
     }
@@ -1076,6 +1147,17 @@ public sealed class TimePressureController
         if (!hasSessions)
         {
             StopFrameClock();
+            return;
+        }
+        if (_renderSessions.Count == 0)
+        {
+            // 只有半透明（UI 线程）会话：不空跑渲染线程帧，僵死兜底仍执行
+            StopFrameClock();
+            foreach (int id in stale)
+            {
+                int staleId = id;
+                OnUi(() => FinalizeOrphan(staleId));
+            }
             return;
         }
         foreach (int id in new List<int>(_renderSessions.Keys))
@@ -1178,6 +1260,140 @@ public sealed class TimePressureController
         _overlay.RemoveSessionLayer(deviceId);
         if (_renderSessions.Count == 0)
             StopFrameClock();
+    }
+
+    // ───────────────────────────── UI 线程半透明湿墨渲染（荧光笔） ─────────────────────────────
+
+    /// <summary>UI 线程渲染帧时钟：半透明会话活动时 8ms 驱动生长动画，空闲停止。</summary>
+    private void EnsureUiFrameClock()
+    {
+        if (_uiFrameTimer != null)
+            return;
+        _uiFrameTimer = new DispatcherTimer(DispatcherPriority.Render, _uiDispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(8),
+        };
+        _uiFrameTimer.Tick += (_, _) => RenderUiAllPending();
+    }
+
+    private void StartUiFrameClock()
+    {
+        EnsureUiFrameClock();
+        _uiFrameTimer?.Start();
+    }
+
+    private void StopUiFrameClock() => _uiFrameTimer?.Stop();
+
+    /// <summary>在 UI 线程建立半透明湿墨层并画首帧（与干墨同一 UI MediaContext）。</summary>
+    private void BeginUiRenderSession(int deviceId, long token, WetRenderConfig? config)
+    {
+        DeviceSession session;
+        lock (_sync)
+        {
+            if (!_sessions.TryGetValue(deviceId, out var found) || found.Token != token || !found.InProgress)
+                return;
+            session = found;
+        }
+        // 清掉非活动/旧令牌的残留 UI 层（其他仍在写的设备保留）
+        foreach (int id in new List<int>(_uiSessions.Keys))
+        {
+            if (id == deviceId && _uiSessions[id].Token == token)
+                continue;
+            long otherToken = _uiSessions[id].Token;
+            bool otherAlive;
+            lock (_sync)
+            {
+                otherAlive = _sessions.TryGetValue(id, out var other)
+                             && other.InProgress && other.Token == otherToken;
+            }
+            if (otherAlive)
+                continue;
+            _uiSessions.Remove(id);
+            _overlay.RemoveUiSessionLayer(id);
+        }
+        var layer = _overlay.AddUiSessionLayer(deviceId);
+        if (layer == null)
+            return;
+        var wet = config != null ? config.WetAttributes.Clone() : new DrawingAttributes();
+        wet.FitToCurve = false;
+        _uiSessions[deviceId] = new UiRenderSession
+        {
+            DeviceId = deviceId,
+            Token = token,
+            Session = session,
+            Layer = layer,
+            WetAttributes = wet,
+            WetSource = config?.WetAttributes,
+        };
+        _uiSessionCount = _uiSessions.Count;
+        StartUiFrameClock();
+        RenderUiSession(deviceId, useUpTime: false);
+    }
+
+    /// <summary>渲染单个半透明会话（UI 线程）：整段生长层每帧重绘（荧光笔不提交 committed，避免 alpha 接缝叠加）。</summary>
+    private void RenderUiSession(int deviceId, bool useUpTime)
+    {
+        if (!_uiSessions.TryGetValue(deviceId, out var render))
+            return;
+        var config = Volatile.Read(ref _renderConfig);
+        if (config != null && !ReferenceEquals(render.WetSource, config.WetAttributes))
+        {
+            var wet = config.WetAttributes.Clone();
+            wet.FitToCurve = false;
+            render.WetAttributes = wet;
+            render.WetSource = config.WetAttributes;
+        }
+        double growMs = config?.GrowMs ?? GrowMs;
+        List<TimePressureSample> snapshot;
+        double now;
+        lock (_sync)
+        {
+            var session = render.Session;
+            if (session.Samples.Count == 0)
+                return;
+            snapshot = session.Samples.GetRange(0, session.Samples.Count);
+            now = useUpTime && session.UpElapsedMs > 0 ? session.UpElapsedMs : session.Clock.Elapsed.TotalMilliseconds;
+        }
+        int count = snapshot.Count;
+        if (count < 2)
+            return;
+        using var dc = render.Layer.Growing.RenderOpen();
+        DrawStroke(dc, snapshot, 0, count - 1, now, capOnly: false, growMs, config, render.WetAttributes);
+    }
+
+    /// <summary>渲染全部半透明会话 + 10 秒僵死兜底（UI 线程）。</summary>
+    private void RenderUiAllPending()
+    {
+        Interlocked.Exchange(ref _uiRenderRequested, 0);
+        List<int> stale = new();
+        lock (_sync)
+        {
+            foreach (var pair in _sessions)
+            {
+                if (pair.Value.UpElapsedMs > 0)
+                    continue;
+                if (pair.Value.Clock.Elapsed.TotalMilliseconds - pair.Value.LastSampleElapsedMs >= 10000)
+                    stale.Add(pair.Key);
+            }
+        }
+        foreach (int id in new List<int>(_uiSessions.Keys))
+            RenderUiSession(id, useUpTime: false);
+        foreach (int id in stale)
+            FinalizeOrphan(id);
+        if (_uiSessions.Count == 0)
+            StopUiFrameClock();
+    }
+
+    /// <summary>UI 线程移除半透明湿墨层（与干墨加入同一 UI 调用栈 → 同帧原子切换：不重叠不发亮、不空白）。</summary>
+    private void EndUiSession(int deviceId, long token)
+    {
+        if (!_uiSessions.TryGetValue(deviceId, out var render) || render.Token != token)
+            return;
+        _uiSessions.Remove(deviceId);
+        _overlay.RemoveUiSessionLayer(deviceId);
+        _uiSessionCount = _uiSessions.Count;
+        if (_uiSessions.Count == 0)
+            StopUiFrameClock();
     }
 
     /// <summary>渲染单设备会话（RenderDispatcher 线程）：抬笔后（useUpTime）以抬笔时刻计算点龄，使湿墨终态与随后的干墨完全一致。</summary>
@@ -1480,14 +1696,9 @@ public sealed class TimePressureController
             return;
         if (translucent)
         {
-            // 半透明笔（荧光笔）：湿墨与干墨都半透明，延迟隐藏会让两层 alpha 叠加发亮；
-            // 干墨已在同一 UI 线程调用栈提交（CommitSelfDrawnStroke/FreezeFinalize），立即同步隐藏湿墨（同帧切换、无重叠无空白），再投递清层。
-            bool idle;
-            lock (_sync)
-                idle = _sessions.Count == 0;
-            if (idle)
-                OnUi(() => _overlay.SetDisplayVisible(false));
-            _overlay.RunOnRender(() => EndRenderSession(deviceId, token));
+            // 半透明笔（荧光笔）：湿墨在 UI 线程渲染层，与干墨同一 UI MediaContext；
+            // 同一 UI 调用栈移除湿墨层（干墨已加入），同帧原子切换：不重叠不发亮、不空白。
+            OnUi(() => EndUiSession(deviceId, token));
         }
         else
         {
