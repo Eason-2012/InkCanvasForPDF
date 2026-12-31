@@ -773,6 +773,66 @@
                             Margin="5,0,0,0"
                             Padding="0"
                             BorderThickness="0"
+                            Click="BtnImportUInk_Click">
+                            <Border
+                                Width="60"
+                                Height="55"
+                                Background="{DynamicResource BoardBarBackground}"
+                                CornerRadius="5">
+                                <Grid Margin="0,5">
+                                    <ic:FluentIcon
+                                        Width="26"
+                                        Height="26"
+                                        VerticalAlignment="Top"
+                                        FontSize="24"
+                                        Foreground="{DynamicResource BoardBarForeground}"
+                                        Icon="DocumentArrowUp"
+                                        IconVariant="Regular" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Bottom"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource BoardBarForeground}"
+                                        Text="导入墨迹" />
+                                </Grid>
+                            </Border>
+                        </Button>
+                        <Button
+                            Width="60"
+                            Height="55"
+                            Margin="5,0,0,0"
+                            Padding="0"
+                            BorderThickness="0"
+                            Click="BtnExportUInk_Click">
+                            <Border
+                                Width="60"
+                                Height="55"
+                                Background="{DynamicResource BoardBarBackground}"
+                                CornerRadius="5">
+                                <Grid Margin="0,5">
+                                    <ic:FluentIcon
+                                        Width="26"
+                                        Height="26"
+                                        VerticalAlignment="Top"
+                                        FontSize="24"
+                                        Foreground="{DynamicResource BoardBarForeground}"
+                                        Icon="DocumentArrowDown"
+                                        IconVariant="Regular" />
+                                    <TextBlock
+                                        HorizontalAlignment="Center"
+                                        VerticalAlignment="Bottom"
+                                        FontSize="12"
+                                        Foreground="{DynamicResource BoardBarForeground}"
+                                        Text="导出墨迹" />
+                                </Grid>
+                            </Border>
+                        </Button>
+                        <Button
+                            Width="60"
+                            Height="55"
+                            Margin="5,0,0,0"
+                            Padding="0"
+                            BorderThickness="0"
                             Click="BtnInsertMedia_Click">
                             <Border
                                 Width="60"

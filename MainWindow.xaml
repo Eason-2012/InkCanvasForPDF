@@ -106,32 +106,51 @@
             </Setter>
         </Style>
 
-        <!-- 子菜单项：wpfui SubmenuItem 风格（圆角高亮小块 + 图标/文字靠左） -->
+        <!-- 子菜单项：wpfui SubmenuItem 风格（圆角高亮小块 + 图标/文字靠左）；含子项时支持二级弹出（右侧） -->
         <Style x:Key="SubMenuItemStyle" TargetType="MenuItem">
             <Setter Property="FontSize" Value="16"/>
             <Setter Property="OverridesDefaultStyle" Value="True"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="MenuItem">
-                        <Border x:Name="Bd" Margin="4,1,4,1" Background="Transparent" CornerRadius="4">
-                            <Grid Margin="8,6,8,6">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="Auto"/>
-                                    <ColumnDefinition Width="*"/>
-                                </Grid.ColumnDefinitions>
-                                <ContentPresenter x:Name="Icon" Grid.Column="0" Margin="0,0,6,0"
-                                                  VerticalAlignment="Center" ContentSource="Icon"/>
-                                <ContentPresenter x:Name="Header" Grid.Column="1"
-                                                  ContentSource="Header" RecognizesAccessKey="True"
-                                                  HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                            </Grid>
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Bd" Margin="4,1,4,1" Background="Transparent" CornerRadius="4">
+                                <Grid Margin="8,6,8,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ContentPresenter x:Name="Icon" Grid.Column="0" Margin="0,0,6,0"
+                                                      VerticalAlignment="Center" ContentSource="Icon"/>
+                                    <ContentPresenter x:Name="Header" Grid.Column="1"
+                                                      ContentSource="Header" RecognizesAccessKey="True"
+                                                      HorizontalAlignment="Left" VerticalAlignment="Center"/>
+                                    <ic:FluentIcon x:Name="SubArrow" Grid.Column="2" Icon="ChevronRight" IconVariant="Regular"
+                                                   FontSize="14" Visibility="Collapsed" VerticalAlignment="Center" Margin="8,0,0,0"/>
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Right"
+                                   HorizontalOffset="-6" PopupAnimation="None"
+                                   IsOpen="{TemplateBinding IsSubmenuOpen}" Focusable="False">
+                                <Border MinWidth="175" Padding="0,3"
+                                        Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                        CornerRadius="8" SnapsToDevicePixels="True">
+                                    <ScrollViewer Margin="4">
+                                        <ItemsPresenter/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ToolbarButtonOverlayBrush}"/>
                         </Trigger>
                             <Trigger Property="Icon" Value="{x:Null}">
                                 <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter TargetName="SubArrow" Property="Visibility" Value="Visible"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -224,6 +243,21 @@
                                 <MenuItem.Icon>
                                     <ic:FluentIcon Icon="Print" IconVariant="Regular" FontSize="24"/>
                                 </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Style="{StaticResource SubMenuItemStyle}" Header="导入/导出">
+                                <MenuItem.Icon>
+                                    <ic:FluentIcon Icon="DocumentEdit" IconVariant="Regular" FontSize="24"/>
+                                </MenuItem.Icon>
+                                <MenuItem Style="{StaticResource SubMenuItemStyle}" Header="导入墨迹" Click="ImportUInk_Click">
+                                    <MenuItem.Icon>
+                                        <ic:FluentIcon Icon="DocumentArrowUp" IconVariant="Regular" FontSize="24"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
+                                <MenuItem Style="{StaticResource SubMenuItemStyle}" Header="导出墨迹" Click="ExportUInk_Click">
+                                    <MenuItem.Icon>
+                                        <ic:FluentIcon Icon="DocumentArrowDown" IconVariant="Regular" FontSize="24"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
                             </MenuItem>
                             <MenuItem Style="{StaticResource SubMenuItemStyle}" Header="回到主页" Command="{Binding GoHomeCommand}">
                                 <MenuItem.Icon>
