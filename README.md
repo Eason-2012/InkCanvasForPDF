@@ -2,7 +2,7 @@
 
 ![Latest Release](https://img.shields.io/github/v/release/Eason-2012/InkCanvasForPDF?display_name=tag)
 ![Downloads](https://img.shields.io/github/downloads/Eason-2012/InkCanvasForPDF/total)
-![.NET 10](https://img.shields.io/badge/-.NET%2010-512BD4?logo=dotnet&logoColor=white)
+![.NET 10](https://img.shields.io/badge/-10-512BD4?logo=dotnet&logoColor=white)
 ![License](https://img.shields.io/github/license/Eason-2012/InkCanvasForPDF)
 
 绝大多数PDF软件的墨迹书写功能都不好用，且很不适合教学，故开发此应用
