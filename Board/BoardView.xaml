@@ -778,7 +778,7 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                CornerRadius="5">
+                                CornerRadius="5,0,0,5">
                                 <Grid Margin="0,5">
                                     <ic:FluentIcon
                                         Width="26"
@@ -800,7 +800,6 @@
                         <Button
                             Width="60"
                             Height="55"
-                            Margin="5,0,0,0"
                             Padding="0"
                             BorderThickness="0"
                             Click="BtnExportUInk_Click">
@@ -808,7 +807,7 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                CornerRadius="5">
+                                CornerRadius="0">
                                 <Grid Margin="0,5">
                                     <ic:FluentIcon
                                         Width="26"
@@ -830,7 +829,6 @@
                         <Button
                             Width="60"
                             Height="55"
-                            Margin="5,0,0,0"
                             Padding="0"
                             BorderThickness="0"
                             Click="BtnInsertMedia_Click">
@@ -838,7 +836,7 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                CornerRadius="5">
+                                CornerRadius="0,5,5,0">
                                 <Grid Margin="0,5">
                                     <ic:FluentIcon
                                         Width="26"

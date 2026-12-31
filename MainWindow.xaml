@@ -131,11 +131,12 @@
                                 </Grid>
                             </Border>
                             <Popup x:Name="PART_Popup" AllowsTransparency="True" Placement="Right"
-                                   HorizontalOffset="-6" PopupAnimation="None"
+                                   HorizontalOffset="10" PopupAnimation="None"
                                    IsOpen="{TemplateBinding IsSubmenuOpen}" Focusable="False">
-                                <Border MinWidth="175" Padding="0,3"
+                                <Border x:Name="SubDropPanel" MinWidth="175" Padding="0,3"
                                         Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                         CornerRadius="8" SnapsToDevicePixels="True">
+                                    <Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
                                     <ScrollViewer Margin="4">
                                         <ItemsPresenter/>
                                     </ScrollViewer>
@@ -146,6 +147,21 @@
                             <Trigger Property="IsHighlighted" Value="True">
                             <Setter TargetName="Bd" Property="Background" Value="{DynamicResource ToolbarButtonOverlayBrush}"/>
                         </Trigger>
+                            <Trigger Property="IsSubmenuOpen" Value="True">
+                                <Trigger.EnterActions>
+                                    <BeginStoryboard>
+                                        <Storyboard>
+                                            <DoubleAnimation Storyboard.TargetName="SubDropPanel"
+                                                             Storyboard.TargetProperty="(Border.RenderTransform).(TranslateTransform.Y)"
+                                                             From="-90" To="0" Duration="00:00:00.167">
+                                                <DoubleAnimation.EasingFunction>
+                                                    <CircleEase EasingMode="EaseOut"/>
+                                                </DoubleAnimation.EasingFunction>
+                                            </DoubleAnimation>
+                                        </Storyboard>
+                                    </BeginStoryboard>
+                                </Trigger.EnterActions>
+                            </Trigger>
                             <Trigger Property="Icon" Value="{x:Null}">
                                 <Setter TargetName="Icon" Property="Visibility" Value="Collapsed"/>
                             </Trigger>
@@ -244,7 +260,8 @@
                                     <ic:FluentIcon Icon="Print" IconVariant="Regular" FontSize="24"/>
                                 </MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Style="{StaticResource SubMenuItemStyle}" Header="导入/导出">
+                            <MenuItem Style="{StaticResource SubMenuItemStyle}" Header="导入/导出"
+                                      SubmenuOpened="SubMenu_SubmenuOpened" SubmenuClosed="SubMenu_SubmenuClosed">
                                 <MenuItem.Icon>
                                     <ic:FluentIcon Icon="DocumentEdit" IconVariant="Regular" FontSize="24"/>
                                 </MenuItem.Icon>

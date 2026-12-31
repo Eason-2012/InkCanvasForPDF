@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Ink;
 using System.Windows.Input;
@@ -3173,5 +3174,81 @@ public partial class MainWindow : Window
         InkRenderThread.Shutdown();   // 关闭独立湿墨渲染线程（异步，不阻塞退出）
         _viewModel.Dispose();
         base.OnClosed(e);
+    }
+
+    // ═══ 二级子菜单（文件 → 导入/导出）：鼠标不在父项、子菜单、两者间通道区域时自动关闭 ═══
+    private DispatcherTimer? _subMenuWatchTimer;   // 二级子菜单鼠标离开检测（父项/子项/中间通道外自动关闭）
+    private MenuItem? _subMenuParent;              // 当前打开的二级子菜单父项
+
+    private void SubMenu_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (sender is not MenuItem item)
+            return;
+        _subMenuParent = item;
+        _subMenuWatchTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        _subMenuWatchTimer.Tick -= SubMenuWatchTimer_Tick;
+        _subMenuWatchTimer.Tick += SubMenuWatchTimer_Tick;
+        _subMenuWatchTimer.Start();
+    }
+
+    private void SubMenu_SubmenuClosed(object sender, RoutedEventArgs e)
+    {
+        if (ReferenceEquals(_subMenuParent, sender))
+        {
+            _subMenuParent = null;
+            _subMenuWatchTimer?.Stop();
+        }
+    }
+
+    private void SubMenuWatchTimer_Tick(object? sender, EventArgs e)
+    {
+        var item = _subMenuParent;
+        if (item == null || !item.IsSubmenuOpen || !item.IsLoaded)
+        {
+            _subMenuWatchTimer?.Stop();
+            return;
+        }
+
+        // 鼠标屏幕坐标
+        Point mouseScreen = item.PointToScreen(Mouse.GetPosition(item));
+
+        // 父项命中矩形（4px 容差）
+        Rect parentRect = GetElementScreenRect(item);
+        parentRect.Inflate(4, 4);
+        if (parentRect.Contains(mouseScreen))
+            return;
+
+        // 子菜单命中矩形（4px 容差）
+        Rect subRect = Rect.Empty;
+        if (item.Template.FindName("PART_Popup", item) is Popup { IsOpen: true, Child: FrameworkElement child } && child.IsLoaded)
+        {
+            Rect subHit = GetElementScreenRect(child);
+            subRect = subHit;
+            subHit.Inflate(4, 4);
+            if (subHit.Contains(mouseScreen))
+                return;
+        }
+
+        // 父项到子菜单之间的通道：水平为父项右边缘到子菜单左边缘，垂直覆盖两者
+        if (!subRect.IsEmpty && subRect.Left >= parentRect.Right - 4)
+        {
+            var corridor = new Rect(
+                parentRect.Right,
+                Math.Min(parentRect.Top, subRect.Top),
+                Math.Max(0, subRect.Left - parentRect.Right),
+                Math.Max(parentRect.Bottom, subRect.Bottom) - Math.Min(parentRect.Top, subRect.Top));
+            if (corridor.Contains(mouseScreen))
+                return;
+        }
+
+        item.IsSubmenuOpen = false;
+    }
+
+    private static Rect GetElementScreenRect(FrameworkElement element)
+    {
+        // 两个角点都走 PointToScreen 转换（屏幕坐标与 DIP 可能不同比例，不能直接加 ActualWidth/Height）
+        Point topLeft = element.PointToScreen(new Point(0, 0));
+        Point bottomRight = element.PointToScreen(new Point(element.ActualWidth, element.ActualHeight));
+        return new Rect(topLeft, bottomRight);
     }
 }
