@@ -156,7 +156,7 @@ namespace InkCanvasForPDF.Board
 
         // ═══ 序列化 / 反序列化 ═══
 
-        private sealed class BoardImageRecord
+        internal sealed class BoardImageRecord
         {
             public double X { get; set; }
             public double Y { get; set; }
@@ -165,6 +165,36 @@ namespace InkCanvasForPDF.Board
             public double Opacity { get; set; } = 1;
             public double[] Matrix { get; set; } = Array.Empty<double>();
             public byte[] Png { get; set; } = Array.Empty<byte>();
+        }
+
+        /// <summary>读图片记录 JSON（UInk 导出/导入合并用）；空或损坏返回空列表。</summary>
+        internal static List<BoardImageRecord> ParseImageRecords(byte[]? data)
+        {
+            if (data == null || data.Length == 0) return new List<BoardImageRecord>();
+            try
+            {
+                return JsonSerializer.Deserialize<List<BoardImageRecord>>(data) ?? new List<BoardImageRecord>();
+            }
+            catch (Exception ex)
+            {
+                App.Log("画板图片反序列化", ex);
+                return new List<BoardImageRecord>();
+            }
+        }
+
+        /// <summary>图片记录列表 → JSON 字节（空列表返回 null = 删除该槽位图片行）。</summary>
+        internal static byte[]? SerializeImageRecords(List<BoardImageRecord> records)
+        {
+            if (records == null || records.Count == 0) return null;
+            try
+            {
+                return JsonSerializer.SerializeToUtf8Bytes(records);
+            }
+            catch (Exception ex)
+            {
+                App.Log("画板图片序列化", ex);
+                return null;
+            }
         }
 
         /// <summary>把当前画布上的图片按添加顺序序列化；无图片返回 null。</summary>

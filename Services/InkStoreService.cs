@@ -357,6 +357,23 @@ public sealed class InkStoreService : IDisposable
 
     // ────────────────────────── 生命周期 ──────────────────────────
 
+    /// <summary>等待已入队的后台写任务全部完成（不关闭连接、不拒收后续写入）。
+    /// 供 UInk 导出/导入在读取 board_strokes / board_images 之前确保读到最新数据。</summary>
+    public void WaitPendingWrites()
+    {
+        try
+        {
+            Task tail;
+            lock (_queueLock)
+                tail = _tail;
+            tail.Wait();
+        }
+        catch (Exception ex)
+        {
+            App.Log("InkStore.WaitPendingWrites", ex);
+        }
+    }
+
     /// <summary>排空已入队写 + WAL checkpoint(TRUNCATE) + 关连接。之后拒收新写入。可重复调用。</summary>
     public void Flush()
     {

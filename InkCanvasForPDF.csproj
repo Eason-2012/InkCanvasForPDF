@@ -26,6 +26,8 @@
     <PackageReference Include="iNKORE.UI.WPF.Modern" Version="0.11.0" />
     <PackageReference Include="Sage.MarkdownRenderer" Version="1.0.0.10" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.14" />
+    <!-- UInk 1.1 规范：主文件为 MessagePack 对象流（Header/HeaderExtension/Canvas/Ink/Shape/Media） -->
+    <PackageReference Include="MessagePack" Version="3.1.12" />
     <PackageReference Include="System.IO.Hashing" Version="10.0.14" />
     <PackageReference Include="NAudio.Wasapi" Version="3.3.0" />
   </ItemGroup>

@@ -108,7 +108,7 @@ namespace InkCanvasForPDF.Board
                 if (_highlighterInkStyleEnabled)
                 {
                     drawingAttributes.StylusTip = StylusTip.Rectangle;   // 荧光笔竖长方体笔尖（方角矩形，固定竖直不随笔迹旋转）
-                    drawingAttributes.Width = drawingAttributes.Height / 2;   // 宽 = 高的一半（1:2）
+                    drawingAttributes.Width = drawingAttributes.Height / 8;   // 1:8 竖直矩形（对齐 UInk nib aspect 0.125）
                 }
                 else
                 {

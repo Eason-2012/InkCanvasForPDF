@@ -1244,7 +1244,7 @@ public void ApplyFloatBarText(bool show)
             if (t.HighlighterInkStyleEnabled)
             {
                 da.StylusTip = StylusTip.Rectangle;
-                da.Width = da.Height / 2;
+                da.Width = da.Height / 8;   // 1:8 竖直矩形（对齐 UInk nib aspect 0.125）
             }
             else
             {

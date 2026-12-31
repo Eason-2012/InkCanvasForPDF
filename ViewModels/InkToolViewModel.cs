@@ -412,7 +412,7 @@ public sealed class InkToolViewModel : ViewModelBase
             if (_highlighterInkStyleEnabled)
             {
                 da.StylusTip = StylusTip.Rectangle;   // 荧光笔竖长方体笔尖（方角矩形，固定竖直不随笔迹旋转）
-                da.Width = da.Height / 2;   // 宽 = 高的一半（1:2）：横画粗细不变、竖画变细，方向感类似真实荧光笔
+                da.Width = da.Height / 8;   // 宽 = 高的八分之一（1:8 竖直矩形，对齐 UInk nib aspect 0.125）
             }
             else
             {
