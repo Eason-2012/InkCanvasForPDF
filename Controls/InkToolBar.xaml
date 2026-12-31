@@ -19,14 +19,18 @@
         </ResourceDictionary>
     </UserControl.Resources>
     <Grid>
-        <Viewbox
-            Name="ViewboxFloatingBar"
+        <Border
+            Name="FloatingBarHitHost"
             Height="50"
             Margin="100,0,-2000,-200"
-            HorizontalAlignment="Left" VerticalAlignment="Top">
-            <Viewbox.LayoutTransform>
+            HorizontalAlignment="Left" VerticalAlignment="Top"
+            Background="#01FFFFFF">
+            <Border.LayoutTransform>
                 <ScaleTransform x:Name="ViewboxFloatingBarScaleTransform" ScaleX="1" ScaleY="1" />
-            </Viewbox.LayoutTransform>
+            </Border.LayoutTransform>
+        <Viewbox
+            Name="ViewboxFloatingBar"
+            Height="50">
             <ikw:SimpleStackPanel Orientation="Horizontal" Background="Transparent">
 
                 <ikw:SimpleStackPanel.Resources>
@@ -132,6 +136,7 @@
                                 StaysOpen="True"
                                 IsOpen="False"
                                 PopupAnimation="None">
+                                <Grid Background="#01000000">
                                 <Border x:Name="PenPaletteRoot"
                                     Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
                                     BorderBrush="{DynamicResource FloatBarBorderBrush}"
@@ -162,7 +167,7 @@
                                                         Toggled="InkToShapeToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
                                                 <!--  行2：墨迹预览（真实 InkCanvas，双波笔迹，禁命中测试）  -->
-                                                <InkCanvas x:Name="PreviewInkHard" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <InkCanvas x:Name="PreviewInkHard" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <!--  行3：粗细（5 档点靠右 + 滑块 + 数值）  -->
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
@@ -288,7 +293,7 @@
                                                         MinWidth="0" OffContent="" OnContent=""
                                                         Toggled="InkToShapeToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
-                                                <InkCanvas x:Name="PreviewInkSoft" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <InkCanvas x:Name="PreviewInkSoft" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -408,7 +413,7 @@
                                                         MinWidth="0" OffContent="" OnContent=""
                                                         Toggled="MultiFingerToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
-                                                <InkCanvas x:Name="PreviewInkHighlighter" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <InkCanvas x:Name="PreviewInkHighlighter" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -544,6 +549,7 @@
                                         </TabItem>
                                     </TabControl>
                                 </Border>
+                                </Grid>
                             </Popup>
                             <!--  橡皮选项弹窗（照 PenPalette：Popup + Custom 放置，PlacementTarget=橡皮按钮，见代码后置回调）
                                  内容自上而下：Pivot（面积擦/墨迹擦）→ 粗细滑块（面积擦页签内）→ 滑动清空滑块（始终可见）  -->
@@ -553,6 +559,7 @@
                                 StaysOpen="True"
                                 IsOpen="False"
                                 PopupAnimation="None">
+                                <Grid Background="#01000000">
                                 <Border x:Name="EraserPaletteRoot"
                                     MinWidth="250"
                                     Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -685,6 +692,7 @@
                                         </Border>
                                     </ikw:SimpleStackPanel>
                                 </Border>
+                                </Grid>
                             </Popup>
                             <Button x:Name="BtnEraser"
                                 Width="30"
@@ -806,6 +814,7 @@
                                 StaysOpen="True"
                                 IsOpen="False"
                                 PopupAnimation="None">
+                                <Grid Background="#01000000">
                                 <Border x:Name="BorderDrawShape"
                                     Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
                                     BorderBrush="{DynamicResource FloatBarBorderBrush}"
@@ -947,6 +956,7 @@
                                             </UniformGrid>
                                     </ikw:SimpleStackPanel>
                                 </Border>
+                                </Grid>
                             </Popup>
                             <Button
                                 Width="30"
@@ -1002,5 +1012,6 @@
     </Border>
     </ikw:SimpleStackPanel>
 </Viewbox>
+        </Border>
     </Grid>
 </UserControl>

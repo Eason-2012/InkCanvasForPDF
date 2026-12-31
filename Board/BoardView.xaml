@@ -21,6 +21,13 @@
                 <ResourceDictionary Source="Resources/IconImageDictionary.xaml" />
                 <ResourceDictionary Source="Resources/Styles/Light-Board.xaml" />
             </ResourceDictionary.MergedDictionaries>
+            <!--  画板底部三条墨迹栏统一投影（参数与取色弹层 ColorPickerPopup 一致：BlurRadius 18 / ShadowDepth 0 / Opacity 0.3 / Black）  -->
+            <DropShadowEffect
+                x:Key="BoardBarShadowEffect"
+                BlurRadius="18"
+                Color="Black"
+                Opacity="0.3"
+                ShadowDepth="0" />
             <!--  FloatBar 画刷不再兜底：App 级 Theme/Light-Dark.xaml 常驻且为用户指定色，画板与 PDF 同源随主题切换  -->
         </ResourceDictionary>
     </UserControl.Resources>
@@ -75,6 +82,11 @@
                 PreviewTouchDown="GridInkCanvasSelectionCover_PreviewTouchDown"
                 PreviewTouchUp="GridInkCanvasSelectionCover_PreviewTouchUp"
                 Visibility="Visible" />
+            <!-- 选区缩放手柄层：可见、不参与命中（命中判定由遮罩事件用同一套公式计算），显隐跟随遮罩 -->
+            <Canvas
+                x:Name="SelectionResizeCanvas"
+                IsHitTestVisible="False"
+                Visibility="{Binding ElementName=GridInkCanvasSelectionCover, Path=Visibility}" />
             <Border
                 x:Name="BorderStrokeSelectionControl"
                 Height="80"
@@ -690,6 +702,7 @@
                     Height="55"
                     Margin="3,0,0,0"
                     Background="Transparent"
+                    Effect="{StaticResource BoardBarShadowEffect}"
                     HorizontalAlignment="Left"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">
@@ -735,8 +748,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1"
                                 CornerRadius="5">
                                 <Grid Margin="5">
                                     <ic:FluentIcon
@@ -767,8 +778,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1"
                                 CornerRadius="5">
                                 <Grid Margin="0,5">
                                     <ic:FluentIcon
@@ -805,6 +814,7 @@
                     x:Name="BlackboardCenterSide"
                     Height="55"
                     Background="Transparent"
+                    Effect="{StaticResource BoardBarShadowEffect}"
                     HorizontalAlignment="Center"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">
@@ -851,8 +861,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1,1,0.25,1"
                                 CornerRadius="5,0,0,5">
                                 <Grid Margin="5">
                                     <ui:FontIcon
@@ -882,6 +890,7 @@
                             PlacementTarget="{Binding ElementName=BoardGestureBtn}"
                             PopupAnimation="None"
                             StaysOpen="True">
+                            <Grid Background="#01000000">
                             <Border
                                 x:Name="BoardTwoFingerGestureBorder"
                                 Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -1013,6 +1022,7 @@
                                     </ikw:SimpleStackPanel>
                                 </ikw:SimpleStackPanel>
                             </Border>
+                            </Grid>
                         </Popup>
                         <Button
                             Width="60"
@@ -1025,8 +1035,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,1,1"
                                 CornerRadius="0,5,5,0">
                                 <Grid Margin="5">
                                     <ui:FontIcon
@@ -1057,8 +1065,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1,1,0.25,1"
                                 CornerRadius="5,0,0,5">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
@@ -1104,9 +1110,7 @@
                                 x:Name="BoardPen"
                                 Width="60"
                                 Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
+                                Background="{DynamicResource BoardBarBackground}">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
                                         x:Name="BoardPenIcon"
@@ -1142,6 +1146,7 @@
                             PlacementTarget="{Binding ElementName=BoardPen}"
                             PopupAnimation="None"
                             StaysOpen="True">
+                            <Grid Background="#01000000">
                             <Border
                                 x:Name="BoardPenPalette"
                                 Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -1172,7 +1177,7 @@
                                                 <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="停顿纠正" />
                                                 <ui:ToggleSwitch x:Name="ToggleSwitchEnablePauseInkToShape" MinWidth="0" OffContent="" OnContent="" Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
                                             </ikw:SimpleStackPanel>
-                                            <InkCanvas x:Name="BoardPreviewInkHard" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <InkCanvas x:Name="BoardPreviewInkHard" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1283,7 +1288,7 @@
                                                 <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="停顿纠正" />
                                                 <ui:ToggleSwitch x:Name="ToggleSwitchEnablePauseInkToShapeSoft" MinWidth="0" OffContent="" OnContent="" Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
                                             </ikw:SimpleStackPanel>
-                                            <InkCanvas x:Name="BoardPreviewInkSoft" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <InkCanvas x:Name="BoardPreviewInkSoft" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1388,7 +1393,7 @@
                                     </TabItem>
                                     <TabItem Header="荧光笔">
                                         <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
-                                            <InkCanvas x:Name="BoardPreviewInkHighlighter" Height="64" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <InkCanvas x:Name="BoardPreviewInkHighlighter" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1503,6 +1508,7 @@
                                     </TabItem>
                                 </TabControl>
                             </Border>
+                            </Grid>
                         </Popup>
                         <Button
                             Width="60"
@@ -1514,9 +1520,7 @@
                                 x:Name="BoardEraser"
                                 Width="60"
                                 Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
+                                Background="{DynamicResource BoardBarBackground}">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
                                         Width="28"
@@ -1550,6 +1554,7 @@
                             StaysOpen="True"
                             IsOpen="False"
                             PopupAnimation="None">
+                            <Grid Background="#01000000">
                             <Border x:Name="BoardEraserPaletteRoot"
                                 MinWidth="250"
                                 Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -1681,6 +1686,7 @@
                                     </Border>
                                 </ikw:SimpleStackPanel>
                             </Border>
+                            </Grid>
                         </Popup>
                         <Border Width="0" />
                         <Button
@@ -1693,9 +1699,7 @@
                                 x:Name="BoardDrawShape"
                                 Width="60"
                                 Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
+                                Background="{DynamicResource BoardBarBackground}">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
                                         Width="28"
@@ -1729,6 +1733,7 @@
                             StaysOpen="True"
                             IsOpen="False"
                             PopupAnimation="None">
+                            <Grid Background="#01000000">
                             <Border
                                 x:Name="BoardBorderDrawShape"
                                 Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
@@ -1874,6 +1879,7 @@
                                     </UniformGrid>
                                 </ikw:SimpleStackPanel>
                             </Border>
+                            </Grid>
                         </Popup>
                         <Button
                             Width="60"
@@ -1885,9 +1891,7 @@
                                 x:Name="BoardUndo"
                                 Width="60"
                                 Height="55"
-                                Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,0.25,1">
+                                Background="{DynamicResource BoardBarBackground}">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
                                         Width="28"
@@ -1924,8 +1928,6 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,1,1"
                                 CornerRadius="0,5,5,0">
                                 <Grid Margin="5">
                                     <ikw:SimpleStackPanel
@@ -1970,6 +1972,7 @@
                     Height="55"
                     Margin="0,0,3,0"
                     Background="Transparent"
+                    Effect="{StaticResource BoardBarShadowEffect}"
                     HorizontalAlignment="Right"
                     VerticalAlignment="Bottom"
                     Visibility="Visible">
@@ -2016,15 +2019,13 @@
                                 Width="55"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1"
                                 CornerRadius="3">
                                 <Grid Margin="5">
-                                    <!--  按要求左移 2px：去掉原 4px 左边距补偿（居中布局下 4px 边距 = 视觉右移 2px）  -->
                                     <ui:FontIcon
                                         x:Name="BtnBoardAddPage"
                                         Width="26"
                                         Height="26"
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2053,14 +2054,12 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="1,1,0.25,1"
                                 CornerRadius="3,0,0,3">
                                 <Grid Margin="5">
                                     <ui:FontIcon
                                         Width="26"
                                         Height="26"
-                                        Margin="4,0,0,0"
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2078,9 +2077,7 @@
                         <Border
                             Width="58"
                             Height="55"
-                            Background="{DynamicResource BoardBarBackground}"
-                            BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                            BorderThickness="0,1,0.25,1">
+                            Background="{DynamicResource BoardBarBackground}">
                             <Grid Margin="0,5">
                                 <ikw:SimpleStackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
                                     <TextBlock
@@ -2111,15 +2108,13 @@
                                 Width="60"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
-                                BorderBrush="{DynamicResource BoardBarBorderBrush}"
-                                BorderThickness="0,1,1,1"
                                 CornerRadius="0,5,5,0">
                                 <Grid Margin="5">
                                     <ui:FontIcon
                                         x:Name="BoardLeftPannelNextPage1"
                                         Width="26"
                                         Height="26"
-                                        Margin="4,0,0,0"
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"
@@ -2131,7 +2126,7 @@
                                         x:Name="BoardLeftPannelNextPage2"
                                         Width="0"
                                         Height="26"
-                                        Margin="4,0,0,0"
+                                        HorizontalAlignment="Center"
                                         VerticalAlignment="Top"
                                         FontFamily="{StaticResource FluentIconFontFamily}"
                                         FontSize="24"

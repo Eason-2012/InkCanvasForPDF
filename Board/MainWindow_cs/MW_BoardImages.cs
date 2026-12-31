@@ -88,6 +88,7 @@ namespace InkCanvasForPDF.Board
             InkCanvas.SetLeft(image, Math.Max(0, (canvasWidth - width) / 2));
             InkCanvas.SetTop(image, Math.Max(0, (canvasHeight - height) / 2));
             inkCanvas.Children.Add(image);
+            timeMachine.CommitImageInsertHistory(image);   // 插入图片入撤销栈（撤销移除、重做加回）
             MarkBoardImagesDirty();
             BeginTempSelectForInsertedImage(image);
         }

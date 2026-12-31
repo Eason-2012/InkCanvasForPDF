@@ -51,8 +51,8 @@ public partial class SettingsView : System.Windows.Controls.UserControl
     /// <summary>默认选项回填期间的重入守卫（程序化赋 SelectedIndex/Value 时不写回设置）。</summary>
     private bool _syncingDefaultOptions;
 
-    /// <summary>当前打开的主题色取色窗口（无边框浮窗）。</summary>
-    private ColorPickerWindow? _accentPickerWindow;
+    /// <summary>当前打开的主题色取色弹层。</summary>
+    private ColorPickerPopup? _accentPickerPopup;
 
     /// <summary>取色窗口最近一次关闭时间（规避按钮点击先失焦关闭、再触发 Click 的竞态）。</summary>
     private DateTime _accentPickerClosedAt;
@@ -146,9 +146,9 @@ public partial class SettingsView : System.Windows.Controls.UserControl
     {
         if (Vm is null)
             return;
-        if (_accentPickerWindow is { IsVisible: true })
+        if (_accentPickerPopup is { IsVisible: true })
         {
-            _accentPickerWindow.Close();
+            _accentPickerPopup.Close();
             return;
         }
         // 窗口被本次点击的失焦关闭后 Click 还会触发一次：300ms 内不重开
@@ -167,15 +167,15 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         picker.SetColor((Color)ColorConverter.ConvertFromString(vm.Settings.AccentColor));
         picker.SetRecentColors(vm.Settings.RecentAccentColors);
 
-        var window = new ColorPickerWindow(picker);
-        window.Closed += (_, _) =>
+        var popup = new ColorPickerPopup(picker);
+        popup.Closed += (_, _) =>
         {
             RecordRecentAccentAndSave();
             _accentPickerClosedAt = DateTime.UtcNow;
-            _accentPickerWindow = null;
+            _accentPickerPopup = null;
         };
-        _accentPickerWindow = window;
-        window.ShowNear(AccentColorButton, Window.GetWindow(this));
+        _accentPickerPopup = popup;
+        popup.ShowNear(AccentColorButton);
     }
 
     /// <summary>关闭时记录当前色：去重置顶，最多保留 8 个，并写入 Data\Settings.json。</summary>
@@ -250,7 +250,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
 
     private void SettingsNav_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
     {
-        _accentPickerWindow?.Close();
+        _accentPickerPopup?.Close();
         if (sender.SelectedItem is not NavigationViewItem item)
             return;
         ShowSection(item.Tag as string ?? "writing");

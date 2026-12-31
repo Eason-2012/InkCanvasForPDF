@@ -203,7 +203,7 @@ namespace InkCanvasForPDF.Board
 
         private void BtnUndo_Click(object sender, RoutedEventArgs e)
         {
-            if (inkCanvas.GetSelectedStrokes().Count != 0)
+            if (!InkCanvasImageHelper.IsNotCanvasElementSelected(inkCanvas))   // 选中笔画或图片都先收起选区（防撤销后手柄/工具栏悬空）
             {
                 GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
                 inkCanvas.Select(new StrokeCollection());
@@ -214,7 +214,7 @@ namespace InkCanvasForPDF.Board
 
         private void BtnRedo_Click(object sender, RoutedEventArgs e)
         {
-            if (inkCanvas.GetSelectedStrokes().Count != 0)
+            if (!InkCanvasImageHelper.IsNotCanvasElementSelected(inkCanvas))
             {
                 GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
                 inkCanvas.Select(new StrokeCollection());
@@ -540,10 +540,17 @@ namespace InkCanvasForPDF.Board
             var selectedImages = InkCanvasImageHelper.GetSelectedImages(inkCanvas);
             if (selectedImages.Count > 0)
             {
+                StrokeCollection selectedStrokes = inkCanvas.GetSelectedStrokes();
                 foreach (var image in selectedImages)
                     inkCanvas.Children.Remove(image);
-                if (inkCanvas.GetSelectedStrokes().Count > 0)
-                    inkCanvas.Strokes.Remove(inkCanvas.GetSelectedStrokes());
+                if (selectedStrokes.Count > 0)
+                {
+                    var prevCommitType = _currentCommitType;
+                    _currentCommitType = CommitReason.CodeInput;   // 抑制 Strokes.Remove 自动 Clear 提交，与图片合并为一条删除历史
+                    try { inkCanvas.Strokes.Remove(selectedStrokes); }
+                    finally { _currentCommitType = prevCommitType; }
+                }
+                timeMachine.CommitSelectionDeleteHistory(selectedStrokes, selectedImages);
                 inkCanvas.Select(new StrokeCollection());
                 GridInkCanvasSelectionCover.Visibility = Visibility.Collapsed;
                 MarkBoardImagesDirty();

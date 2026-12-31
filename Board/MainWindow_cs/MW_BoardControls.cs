@@ -86,6 +86,7 @@ namespace InkCanvasForPDF.Board
 
         private void SaveStrokes(bool isBackupMain = false)
         {
+            timeMachine.StripImagePayloads();   // 切页/退出画板导出前剥离图片载荷（图片按槽位字节重建，旧 Image 实例失效）
             if (isBackupMain)
             {
                 var timeMachineHistory = timeMachine.ExportTimeMachineHistory();

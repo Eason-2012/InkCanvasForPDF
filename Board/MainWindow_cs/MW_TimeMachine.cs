@@ -47,6 +47,7 @@ namespace InkCanvasForPDF.Board
         private void ApplyHistoryToCanvas(TimeMachineHistory item)
         {
             _currentCommitType = CommitReason.CodeInput;
+            bool imagesTouched = false;
             if (item.CommitType == TimeMachineHistoryType.UserInput)
             {
                 if (!item.StrokeHasBeenCleared)
@@ -64,6 +65,11 @@ namespace InkCanvasForPDF.Board
                         if (inkCanvas.Strokes.Contains(strokes))
                             inkCanvas.Strokes.Remove(strokes);
                     }
+                }
+                if (item.ImageElements != null && item.ImageElements.Count > 0)
+                {
+                    ApplyHistoryImages(item.ImageElements, !item.StrokeHasBeenCleared);
+                    imagesTouched = true;
                 }
             }
             else if (item.CommitType == TimeMachineHistoryType.ShapeRecognition)
@@ -100,25 +106,52 @@ namespace InkCanvasForPDF.Board
             }
             else if (item.CommitType == TimeMachineHistoryType.Manipulation)
             {
-                if (!item.StrokeHasBeenCleared)
+                if (item.StylusPointDictionary != null)
                 {
-                    foreach (var currentStroke in item.StylusPointDictionary)
+                    if (!item.StrokeHasBeenCleared)
                     {
-                        if (inkCanvas.Strokes.Contains(currentStroke.Key))
+                        foreach (var currentStroke in item.StylusPointDictionary)
                         {
-                            currentStroke.Key.StylusPoints = currentStroke.Value.Item2;
+                            if (inkCanvas.Strokes.Contains(currentStroke.Key))
+                            {
+                                currentStroke.Key.StylusPoints = currentStroke.Value.Item2;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        foreach (var currentStroke in item.StylusPointDictionary)
+                        {
+                            if (inkCanvas.Strokes.Contains(currentStroke.Key))
+                            {
+                                currentStroke.Key.StylusPoints = currentStroke.Value.Item1;
+                            }
                         }
                     }
                 }
-                else
+                if (item.DrawingAttributes != null)
                 {
-                    foreach (var currentStroke in item.StylusPointDictionary)
+                    foreach (var currentStroke in item.DrawingAttributes)
                     {
                         if (inkCanvas.Strokes.Contains(currentStroke.Key))
                         {
-                            currentStroke.Key.StylusPoints = currentStroke.Value.Item1;
+                            currentStroke.Key.DrawingAttributes = item.StrokeHasBeenCleared
+                                ? currentStroke.Value.Item1
+                                : currentStroke.Value.Item2;
                         }
                     }
+                }
+                if (item.ImageTransforms != null)
+                {
+                    foreach (var imagePair in item.ImageTransforms)
+                    {
+                        if (imagePair.Key is Image image && inkCanvas.Children.Contains(image))
+                        {
+                            InkCanvasImageHelper.ApplyImageSnapshot(image,
+                                item.StrokeHasBeenCleared ? imagePair.Value.Item1 : imagePair.Value.Item2);
+                        }
+                    }
+                    imagesTouched = true;
                 }
             }
             else if (item.CommitType == TimeMachineHistoryType.DrawingAttributes)
@@ -182,19 +215,39 @@ namespace InkCanvasForPDF.Board
                         }
                     }
                 }
+                if (item.ImageElements != null && item.ImageElements.Count > 0)
+                {
+                    ApplyHistoryImages(item.ImageElements, !item.StrokeHasBeenCleared);
+                    imagesTouched = true;
+                }
             }
             else if (item.CommitType == TimeMachineHistoryType.ImageInsert)
             {
-                if (!item.StrokeHasBeenCleared)
+                if (item.ImageElements != null)
                 {
-                    inkCanvas.Children.Add(item.ImageElement);
-                }
-                else
-                {
-                    inkCanvas.Children.Remove(item.ImageElement);
+                    ApplyHistoryImages(item.ImageElements, !item.StrokeHasBeenCleared);
+                    imagesTouched = true;
                 }
             }
             _currentCommitType = CommitReason.UserInput;
+            if (imagesTouched) MarkBoardImagesDirty();   // 图片历史回放后同步持久化（含 InkChanged）
+        }
+
+        /// <summary>历史回放：按方向批量加回/移除图片（加回去重，防止重复条目叠加）。</summary>
+        private void ApplyHistoryImages(List<UIElement> images, bool add)
+        {
+            if (images == null) return;
+            foreach (UIElement element in images)
+            {
+                if (add)
+                {
+                    if (!inkCanvas.Children.Contains(element)) inkCanvas.Children.Add(element);
+                }
+                else
+                {
+                    inkCanvas.Children.Remove(element);
+                }
+            }
         }
 
         private void TimeMachine_OnUndoStateChanged(bool status)
@@ -279,6 +332,7 @@ namespace InkCanvasForPDF.Board
             var key = sender as Stroke;
             if (key == null) return;
             if (currentMode == 1) InkChanged?.Invoke();   // 改色/粗细不走 StrokesChanged，不标就丢（D4）
+            if (_currentCommitType == CommitReason.CodeInput) return;   // 回放门：撤销/重做应用属性时不记新历史
             // 克隆手势中的克隆笔画不记属性历史：撤销语义 = 整体删除克隆，不单步回退
             if (StrokesSelectionClone.Count != 0 && StrokesSelectionClone.Contains(key)) return;
             var currentValue = key.DrawingAttributes.Clone();
@@ -334,6 +388,11 @@ namespace InkCanvasForPDF.Board
         {
             if (!(sender is Stroke stroke)) return;
             if (currentMode == 1) InkChanged?.Invoke();   // 双指平移/缩放/选中拖移改点集，不走 StrokesChanged（D4）
+            if (_currentCommitType == CommitReason.CodeInput)
+            {
+                StrokeInitialHistory[stroke] = stroke.StylusPoints.Clone();   // 回放：只跟基线，不记 Manipulation
+                return;
+            }
             // 克隆笔画的拖移不进 Manipulation 累加器（逐帧 Transform 会刷屏提交，盖住"新增克隆"条目）；
             // 基线跟上当前位置，避免手势结束后首次移动该克隆撤销回退到拖前位置
             if (StrokesSelectionClone.Count != 0 && StrokesSelectionClone.Contains(stroke))
@@ -350,7 +409,7 @@ namespace InkCanvasForPDF.Board
             }
             StrokeManipulationHistory[stroke] =
                 new Tuple<StylusPointCollection, StylusPointCollection>(StrokeInitialHistory[stroke], stroke.StylusPoints.Clone());
-            if ((StrokeManipulationHistory.Count == count || sender == null) && dec.Count == 0)
+            if (!_selectionTransformGestureActive && (StrokeManipulationHistory.Count == count || sender == null) && dec.Count == 0)
             {
                 timeMachine.CommitStrokeManipulationHistory(StrokeManipulationHistory);
                 foreach (var item in StrokeManipulationHistory)
