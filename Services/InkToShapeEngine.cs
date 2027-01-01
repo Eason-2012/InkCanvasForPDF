@@ -3,6 +3,7 @@ using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using InkCanvasForPDF.Services.UInk;
 
 namespace InkCanvasForPDF.Services;
 
@@ -407,7 +408,7 @@ public sealed class InkToShapeEngine
         // 纠正后的图形一律用普通圆点笔尖：不套用毛笔斜椭圆（荧光笔笔画不进入纠正，无需处理矩形笔尖）
         attributes.StylusTip = StylusTip.Ellipse;
         attributes.StylusTipTransform = Matrix.Identity;
-        return match.ShapeName switch
+        var result = match.ShapeName switch
         {
             "Circle" => BuildCircle(match, attributes, scale),
             "Ellipse" => BuildEllipse(match, attributes, scale),
@@ -417,6 +418,26 @@ public sealed class InkToShapeEngine
             "Line" => BuildLine(match, attributes, scale),
             _ => null
         };
+        if (result is { Count: > 0 })
+        {
+            // UInk 导出标记：记录墨迹纠正识别出的图形类别（导出时转成 UInk Shape 块）
+            int mode = match.ShapeName switch
+            {
+                "Circle" => UInkShapeTag.RecognizeCircle,
+                "Ellipse" => UInkShapeTag.RecognizeEllipse,
+                "Triangle" => UInkShapeTag.RecognizeTriangle,
+                "Rectangle" => UInkShapeTag.RecognizeRectangle,
+                "Square" => UInkShapeTag.RecognizeSquare,
+                "Diamond" => UInkShapeTag.RecognizeDiamond,
+                "Parallelogram" => UInkShapeTag.RecognizeParallelogram,
+                "Quadrilateral" => UInkShapeTag.RecognizeQuadrilateral,
+                "Trapezoid" => UInkShapeTag.RecognizeTrapezoid,
+                "Line" => UInkShapeTag.RecognizeLine,
+                _ => 0
+            };
+            if (mode > 0) UInkShapeTag.MarkAll(result, mode);
+        }
+        return result;
     }
 
     /// <summary>圆：直径够大才纠正；与已纠正的圆做同心/内外切吸附（ICA InkToShapeProcess 圆分支）。</summary>

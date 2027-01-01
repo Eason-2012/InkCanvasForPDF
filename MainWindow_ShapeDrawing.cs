@@ -10,6 +10,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using InkCanvasForPDF.Services;
+using InkCanvasForPDF.Services.UInk;
 using InkCanvasForPDF.ViewModels;
 using Point = System.Windows.Point;
 
@@ -226,6 +227,7 @@ public partial class MainWindow : Window
 
     private void ShapeDrawingMouseUp(InkCanvas canvas)
     {
+        int shapeMode = ShapeDrawMode;   // 后续 SetActiveTool 会把 ShapeDrawMode 复位为 0，标记必须用这里的快照
         _shapeFinishing = true;
         shapeIsMouseDown = false;   // 提前复位（原在方法尾）：同步弹窗泵期间任何 MouseMove 立即失效
         try
@@ -262,6 +264,7 @@ public partial class MainWindow : Window
                         if (shapeCuboidStrokeCollection != null)
                         {
                             shapeCuboidStrokeCollection.Add(shapeLastTempStrokeCollection);
+                            UInkShapeTag.MarkAll(shapeCuboidStrokeCollection, shapeMode);   // UInk 导出：标记为图形（mode=9 长方体）
                             _viewModel.InkTool.TimeMachine.CommitStrokeUserInputHistory(shapeCuboidStrokeCollection, canvas.Strokes);
                             shapeCuboidStrokeCollection = null;
                         }
@@ -318,6 +321,7 @@ public partial class MainWindow : Window
                 }
                 if (collection != null)
                 {
+                    UInkShapeTag.MarkAll(collection, shapeMode);   // UInk 导出：标记为图形（含虚线拆段/曲线多笔，同组）
                     _viewModel.InkTool.TimeMachine.CommitStrokeUserInputHistory(collection, canvas.Strokes);
                 }
             }

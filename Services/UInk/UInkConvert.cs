@@ -618,6 +618,523 @@ public static class UInkConvert
     }
 
     // ══════════════════════════════════════════════════════════
+    // 图形导出：带 UInkShapeTag 标记的 Stroke → UInk Shape 块
+    // ══════════════════════════════════════════════════════════
+
+    /// <summary>导出入口：按图形标记（UInkShapeTag）把一组笔画转成 UInk 块（Shape 或回退 Ink）。
+    /// 同 group 的笔画（虚线拆段/多部件）按 PartIndex 排序后合并输出并共享 undoId。</summary>
+    public static void AppendExportBlocks(IEnumerable<Stroke> strokes, IList<UInkBlock> output,
+        ref uint undoId, Action<string>? note = null)
+    {
+        var list = new List<Stroke>();
+        foreach (Stroke s in strokes) list.Add(s);
+        int n = list.Count;
+        var tags = new UInkShapeTagInfo?[n];
+        var groups = new Dictionary<string, List<int>>(StringComparer.Ordinal);
+        for (int i = 0; i < n; i++)
+        {
+            if (!UInkShapeTag.TryParse(list[i], out var tag)) continue;
+            tags[i] = tag;
+            if (tag.Group == null) continue;
+            if (!groups.TryGetValue(tag.Group, out var members))
+                groups[tag.Group] = members = new List<int>();
+            members.Add(i);
+        }
+
+        var consumed = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            if (consumed[i]) continue;
+            consumed[i] = true;
+            var tag = tags[i];
+            if (tag == null)
+            {
+                AddInkBlock(list[i], output, ref undoId, note);
+                continue;
+            }
+            string? group = tag.Value.Group;
+            if (group == null || !groups.TryGetValue(group, out var members))
+            {
+                AddShapeOrInk(list[i], tag.Value.Mode, output, ref undoId, note);
+                continue;
+            }
+            foreach (int mi in members) consumed[mi] = true;
+            if (members.Count == 1)
+            {
+                AddShapeOrInk(list[i], tag.Value.Mode, output, ref undoId, note);
+                continue;
+            }
+            members.Sort((a, b) => tags[a]!.Value.PartIndex.CompareTo(tags[b]!.Value.PartIndex));
+            var memberStrokes = new List<Stroke>(members.Count);
+            foreach (int mi in members) memberStrokes.Add(list[mi]);
+            AppendGroupBlocks(memberStrokes, tag.Value.Mode, output, ref undoId, note);
+        }
+    }
+
+    private static void AddInkBlock(Stroke stroke, IList<UInkBlock> output, ref uint undoId, Action<string>? note)
+    {
+        var ink = StrokeToInk(stroke, note);
+        if (ink == null) return;
+        ink.UndoId = undoId++;
+        output.Add(ink);
+    }
+
+    private static void AddShapeOrInk(Stroke stroke, int mode, IList<UInkBlock> output,
+        ref uint undoId, Action<string>? note)
+    {
+        UInkShape? shape = mode > 0 ? TryShapeBlock(stroke, mode, note) : null;
+        if (shape != null)
+        {
+            shape.UndoId = undoId++;
+            output.Add(shape);
+            return;
+        }
+        AddInkBlock(stroke, output, ref undoId, note);
+    }
+
+    private static void AppendGroupBlocks(List<Stroke> group, int mode, IList<UInkBlock> output,
+        ref uint undoId, Action<string>? note)
+    {
+        uint undo = undoId;
+        int before = output.Count;
+        bool merged = false;
+        if (mode == 8 || mode == 18)
+            merged = TryAppendMergedDashedLine(group, mode, output, undo);
+        else if (mode == 10)
+            merged = TryAppendMergedDashedCircle(group, output, undo);
+        else if ((mode == 24 || mode == 25) && IsAllShortSegments(group))
+            merged = TryAppendMergedDashedLines(group, output, undo);
+
+        if (!merged)
+        {
+            foreach (Stroke stroke in group)
+            {
+                UInkShape? shape = TryShapeBlock(stroke, mode, note);
+                if (shape != null)
+                {
+                    shape.UndoId = undo;
+                    output.Add(shape);
+                    continue;
+                }
+                var ink = StrokeToInk(stroke, note);
+                if (ink == null) continue;
+                ink.UndoId = undo;
+                output.Add(ink);
+            }
+        }
+        if (output.Count > before) undoId++;
+    }
+
+    private static bool IsAllShortSegments(List<Stroke> group)
+    {
+        if (group.Count == 0) return false;
+        foreach (Stroke s in group)
+        {
+            StylusPointCollection sp = s.StylusPoints;
+            if (sp.Count != 2) return false;
+            double dx = sp[1].X - sp[0].X, dy = sp[1].Y - sp[0].Y;
+            if (Math.Sqrt(dx * dx + dy * dy) > 5.01) return false;
+        }
+        return true;
+    }
+
+    private static bool TryAppendMergedDashedLine(List<Stroke> group, int mode, IList<UInkBlock> output, uint undo)
+    {
+        StylusPointCollection first = group[0].StylusPoints;
+        StylusPointCollection last = group[group.Count - 1].StylusPoints;
+        if (first.Count == 0 || last.Count == 0) return false;
+        var p0 = new UInkShapePoint((float)first[0].X, (float)first[0].Y);
+        var p1 = new UInkShapePoint((float)last[last.Count - 1].X, (float)last[last.Count - 1].Y);
+        if (p0.X == p1.X && p0.Y == p1.Y) return false;
+
+        UInkStroke style = ShapeStrokeStyle(group[0]);
+        // 与 ShapeGenerateDashedLineStrokeCollection / ShapeGenerateDotLineStrokeCollection 的生成参数一致
+        style.DashArray = mode == 18 ? new List<float> { 0f, 8.28f } : new List<float> { 5f, 8.8f };
+        style.DashOffset = 0f;
+        style.LineCap = 0;   // Round（SHAPE-7 点线必须 Round 或 Square）
+        UInkShape shape = NewLineShape(p0, p1, style);
+        shape.UndoId = undo;
+        output.Add(shape);
+        return true;
+    }
+
+    private static bool TryAppendMergedDashedCircle(List<Stroke> group, IList<UInkBlock> output, uint undo)
+    {
+        double minX = double.MaxValue, minY = double.MaxValue, maxX = double.MinValue, maxY = double.MinValue;
+        int total = 0;
+        foreach (Stroke s in group)
+        {
+            foreach (StylusPoint p in s.StylusPoints)
+            {
+                double x = p.X, y = p.Y;
+                if (!double.IsFinite(x) || !double.IsFinite(y)) return false;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+                total++;
+            }
+        }
+        if (total < 4) return false;
+        double w = maxX - minX, h = maxY - minY;
+        if (!(w > 0) || !(h > 0)) return false;
+        float radius = (float)((w + h) / 4.0);
+        if (!(radius > 0)) return false;
+
+        UInkStroke style = ShapeStrokeStyle(group[0]);
+        // 与 ShapeGenerateDashedLineEllipseStrokeCollection 生成参数一致：弧长 0.05πr，周期 1.66 × 0.05πr
+        style.DashArray = new List<float>
+        {
+            (float)(0.05 * Math.PI * radius),
+            (float)(0.66 * 0.05 * Math.PI * radius)
+        };
+        style.DashOffset = 0f;
+        style.LineCap = 0;
+        var shape = new UInkShape
+        {
+            ShapeType = (int)UInkShapeType.Circle,
+            Geometry = new UInkCircleGeometry
+            {
+                CenterX = (float)((minX + maxX) / 2.0),
+                CenterY = (float)((minY + maxY) / 2.0),
+                Radius = radius
+            },
+            Stroke = style,
+            UndoId = undo
+        };
+        output.Add(shape);
+        return true;
+    }
+
+    private static bool TryAppendMergedDashedLines(List<Stroke> group, IList<UInkBlock> output, uint undo)
+    {
+        var clusters = new List<List<Stroke>>();
+        foreach (Stroke s in group)
+        {
+            if (s.StylusPoints.Count < 2) return false;
+            if (clusters.Count == 0 || !SameDashedLine(clusters[^1], s))
+                clusters.Add(new List<Stroke>());
+            clusters[^1].Add(s);
+        }
+        bool added = false;
+        foreach (var cluster in clusters)
+        {
+            StylusPointCollection a = cluster[0].StylusPoints;
+            StylusPointCollection b = cluster[^1].StylusPoints;
+            var p0 = new UInkShapePoint((float)a[0].X, (float)a[0].Y);
+            var p1 = new UInkShapePoint((float)b[b.Count - 1].X, (float)b[b.Count - 1].Y);
+            if (p0.X == p1.X && p0.Y == p1.Y) continue;
+            UInkStroke style = ShapeStrokeStyle(cluster[0]);
+            style.DashArray = new List<float> { 5f, 8.8f };
+            style.DashOffset = 0f;
+            style.LineCap = 0;
+            UInkShape shape = NewLineShape(p0, p1, style);
+            shape.UndoId = undo;
+            output.Add(shape);
+            added = true;
+        }
+        return added;
+    }
+
+    private static bool SameDashedLine(List<Stroke> cluster, Stroke next)
+    {
+        StylusPointCollection a = cluster[0].StylusPoints;
+        StylusPointCollection b = next.StylusPoints;
+        if (a.Count < 2 || b.Count < 2) return false;
+        double adx = a[1].X - a[0].X, ady = a[1].Y - a[0].Y;
+        double alen = Math.Sqrt(adx * adx + ady * ady);
+        double bdx = b[1].X - b[0].X, bdy = b[1].Y - b[0].Y;
+        double blen = Math.Sqrt(bdx * bdx + bdy * bdy);
+        if (!(alen > 0) || !(blen > 0)) return false;
+        double cos = (adx * bdx + ady * bdy) / (alen * blen);
+        if (Math.Abs(cos) < 0.99875) return false;   // 方向差 > 约 2.9°：另一条渐近线
+        double dist = Math.Abs((b[0].X - a[0].X) * ady - (b[0].Y - a[0].Y) * adx) / alen;
+        return dist <= 1.0;
+    }
+
+    private static UInkStroke ShapeStrokeStyle(Stroke stroke)
+    {
+        DrawingAttributes da = stroke.DrawingAttributes;
+        double w = da.Width, h = da.Height;
+        Matrix tip = da.StylusTipTransform;
+        double det = Math.Abs(tip.M11 * tip.M22 - tip.M12 * tip.M21);
+        double diameter = Math.Sqrt(Math.Abs(w * h * (det > 0 ? det : 1)));
+        if (!double.IsFinite(diameter) || diameter <= 0) diameter = Math.Max(1, da.Width);
+        return new UInkStroke
+        {
+            Color = new UInkColor { Fallback = RgbOf(da.Color) },
+            Opacity = Math.Clamp(da.Color.A / 255f, 0f, 1f),
+            Width = (float)diameter
+        };
+    }
+
+    private static List<UInkShapePoint>? ShapePointsOf(Stroke stroke)
+    {
+        StylusPointCollection sp = stroke.StylusPoints;
+        if (sp == null) return null;
+        var list = new List<UInkShapePoint>(sp.Count);
+        foreach (StylusPoint p in sp)
+        {
+            float x = (float)p.X, y = (float)p.Y;
+            if (!float.IsFinite(x) || !float.IsFinite(y)) return null;
+            list.Add(new UInkShapePoint(x, y));
+        }
+        return list;
+    }
+
+    /// <summary>把带图形标记的 Stroke 转成 UInk Shape（几何由点集/包围盒/协方差拟合）；无法可靠转换返回 null（调用方回退 Ink）。</summary>
+    private static UInkShape? TryShapeBlock(Stroke stroke, int mode, Action<string>? note)
+    {
+        List<UInkShapePoint>? pts = ShapePointsOf(stroke);
+        if (pts == null || pts.Count == 0) return null;
+        UInkStroke style = ShapeStrokeStyle(stroke);
+        switch (mode)
+        {
+            case 1:
+                return pts.Count >= 2 ? NewLineShape(pts[0], pts[^1], style) : null;
+            case 2:
+                if (pts.Count < 2) return null;
+                style.EndMarker = 1;   // OpenArrow（SHAPE-9：箭头用 marker 表达，不再画箭头两翼）
+                return NewLineShape(pts[0], pts[1], style);
+            case 3:
+            case 19:
+                return MakeRectShape(pts, style);
+            case 4:
+            case 16:
+            case 23:
+                return MakeEllipseShape(pts, style);
+            case 5:
+                return MakeCircleShape(pts, style);
+            case 6:
+            case 7:
+            case 9:
+            case 11:
+            case 12:
+            case 13:
+            case 14:
+            case 15:
+            case 17:
+            case 20:
+            case 21:
+            case 22:
+            case 24:
+            case 25:
+                return MakeShapeFromGeneric(pts, style, mode);
+            case UInkShapeTag.RecognizeCircle:
+                return MakeCircleShape(pts, style);
+            case UInkShapeTag.RecognizeEllipse:
+                return MakeEllipseShape(pts, style);
+            case UInkShapeTag.RecognizeRectangle:
+            case UInkShapeTag.RecognizeSquare:
+                return MakeRotatedRectShape(pts, style);
+            case UInkShapeTag.RecognizeTriangle:
+            case UInkShapeTag.RecognizeDiamond:
+            case UInkShapeTag.RecognizeParallelogram:
+            case UInkShapeTag.RecognizeQuadrilateral:
+            case UInkShapeTag.RecognizeTrapezoid:
+                return MakePolygonShape(pts, style);
+            case UInkShapeTag.RecognizeLine:
+                return pts.Count >= 2 ? NewLineShape(pts[0], pts[^1], style) : null;
+            default:
+                return null;
+        }
+    }
+
+    private static UInkShape NewLineShape(UInkShapePoint p0, UInkShapePoint p1, UInkStroke style)
+    {
+        var geo = new UInkLineGeometry();
+        geo.Points.Add(p0);
+        geo.Points.Add(p1);
+        return new UInkShape { ShapeType = (int)UInkShapeType.Line, Geometry = geo, Stroke = style };
+    }
+
+    private static void GetBounds(List<UInkShapePoint> pts, out float minX, out float minY, out float maxX, out float maxY)
+    {
+        minX = float.MaxValue; minY = float.MaxValue; maxX = float.MinValue; maxY = float.MinValue;
+        foreach (UInkShapePoint p in pts)
+        {
+            if (p.X < minX) minX = p.X;
+            if (p.Y < minY) minY = p.Y;
+            if (p.X > maxX) maxX = p.X;
+            if (p.Y > maxY) maxY = p.Y;
+        }
+    }
+
+    private static double Dist(UInkShapePoint a, UInkShapePoint b)
+    {
+        double dx = a.X - b.X, dy = a.Y - b.Y;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    private static List<UInkShapePoint> RemoveClosingDuplicate(List<UInkShapePoint> pts)
+    {
+        var list = new List<UInkShapePoint>(pts);
+        if (list.Count > 1)
+        {
+            UInkShapePoint a = list[0], b = list[^1];
+            if (Dist(a, b) <= 0.5) list.RemoveAt(list.Count - 1);
+        }
+        return list;
+    }
+
+    private static bool IsClosedLoop(List<UInkShapePoint> pts)
+    {
+        if (pts.Count < 4) return false;
+        double d = Dist(pts[0], pts[^1]);
+        GetBounds(pts, out float minX, out float minY, out float maxX, out float maxY);
+        double diag = Math.Sqrt((maxX - minX) * (maxX - minX) + (maxY - minY) * (maxY - minY));
+        return d <= Math.Max(0.5, diag * 0.02);
+    }
+
+    private static UInkShape? MakeRectShape(List<UInkShapePoint> pts, UInkStroke style)
+    {
+        GetBounds(pts, out float minX, out float minY, out float maxX, out float maxY);
+        float w = maxX - minX, h = maxY - minY;
+        if (!(w > 0) || !(h > 0)) return null;
+        return new UInkShape
+        {
+            ShapeType = (int)UInkShapeType.Rectangle,
+            Geometry = new UInkRectGeometry
+            {
+                CenterX = (minX + maxX) / 2f,
+                CenterY = (minY + maxY) / 2f,
+                Width = w,
+                Height = h
+            },
+            Stroke = style
+        };
+    }
+
+    private static UInkShape? MakeRotatedRectShape(List<UInkShapePoint> pts, UInkStroke style)
+    {
+        List<UInkShapePoint> corners = RemoveClosingDuplicate(pts);
+        if (corners.Count < 4) return MakeRectShape(pts, style);
+        UInkShapePoint p0 = corners[0], p1 = corners[1], p2 = corners[2], p3 = corners[3];
+        double w = Dist(p0, p1), h = Dist(p1, p2);
+        if (!(w > 0) || !(h > 0)) return MakeRectShape(pts, style);
+        double cx = (p0.X + p1.X + p2.X + p3.X) / 4.0;
+        double cy = (p0.Y + p1.Y + p2.Y + p3.Y) / 4.0;
+        double rot = Math.Atan2(p1.Y - p0.Y, p1.X - p0.X);
+        if (Math.Abs(rot) < 1e-4) rot = 0;
+        return new UInkShape
+        {
+            ShapeType = (int)UInkShapeType.Rectangle,
+            Geometry = new UInkRectGeometry
+            {
+                CenterX = (float)cx,
+                CenterY = (float)cy,
+                Width = (float)w,
+                Height = (float)h,
+                Rotation = (float)rot
+            },
+            Stroke = style
+        };
+    }
+
+    private static UInkShape? MakeEllipseShape(List<UInkShapePoint> pts, UInkStroke style)
+    {
+        if (pts.Count < 4) return null;
+        double mx = 0, my = 0;
+        foreach (UInkShapePoint p in pts) { mx += p.X; my += p.Y; }
+        mx /= pts.Count;
+        my /= pts.Count;
+        double xx = 0, xy = 0, yy = 0;
+        foreach (UInkShapePoint p in pts)
+        {
+            double dx = p.X - mx, dy = p.Y - my;
+            xx += dx * dx;
+            xy += dx * dy;
+            yy += dy * dy;
+        }
+        xx /= pts.Count; xy /= pts.Count; yy /= pts.Count;
+        // 采样点在参数角上均匀分布时，协方差特征值 = 半轴²/2（可还原旋转椭圆）
+        double tr = xx + yy;
+        double root = Math.Sqrt(Math.Max(0, (xx - yy) * (xx - yy) + 4 * xy * xy));
+        double l1 = (tr + root) / 2, l2 = (tr - root) / 2;
+        if (!(l1 > 0) || !(l2 > 0)) return null;
+        double w = 2 * Math.Sqrt(2 * l1), h = 2 * Math.Sqrt(2 * l2);
+        if (!double.IsFinite(w) || !double.IsFinite(h) || !(w > 0) || !(h > 0)) return null;
+        double rotation = 0.5 * Math.Atan2(2 * xy, xx - yy);
+        if (Math.Abs(rotation) < 1e-4) rotation = 0;
+        return new UInkShape
+        {
+            ShapeType = (int)UInkShapeType.Ellipse,
+            Geometry = new UInkRectGeometry
+            {
+                CenterX = (float)mx,
+                CenterY = (float)my,
+                Width = (float)w,
+                Height = (float)h,
+                Rotation = (float)rotation
+            },
+            Stroke = style
+        };
+    }
+
+    private static UInkShape? MakeCircleShape(List<UInkShapePoint> pts, UInkStroke style)
+    {
+        if (pts.Count < 4) return null;
+        GetBounds(pts, out float minX, out float minY, out float maxX, out float maxY);
+        float cx = (minX + maxX) / 2f, cy = (minY + maxY) / 2f;
+        double sum = 0;
+        foreach (UInkShapePoint p in pts)
+        {
+            double dx = p.X - cx, dy = p.Y - cy;
+            sum += Math.Sqrt(dx * dx + dy * dy);
+        }
+        double r = sum / pts.Count;
+        if (!double.IsFinite(r) || !(r > 0)) return null;
+        return new UInkShape
+        {
+            ShapeType = (int)UInkShapeType.Circle,
+            Geometry = new UInkCircleGeometry { CenterX = cx, CenterY = cy, Radius = (float)r },
+            Stroke = style
+        };
+    }
+
+    private static UInkShape? MakePolylineShape(List<UInkShapePoint> pts, UInkStroke style)
+    {
+        if (pts.Count < 2) return null;
+        var geo = new UInkLineGeometry();
+        geo.Points.AddRange(pts);
+        return new UInkShape { ShapeType = (int)UInkShapeType.Polyline, Geometry = geo, Stroke = style };
+    }
+
+    private static UInkShape? MakePolygonShape(List<UInkShapePoint> pts, UInkStroke style)
+    {
+        List<UInkShapePoint> ring = RemoveClosingDuplicate(pts);
+        if (ring.Count < 3) return null;
+        var geo = new UInkLineGeometry();
+        geo.Points.AddRange(ring);
+        return new UInkShape { ShapeType = (int)UInkShapeType.Polygon, Geometry = geo, Stroke = style };
+    }
+
+    /// <summary>多部件类图形（圆柱/圆锥/长方体/坐标系/抛物线/双曲线等）逐笔转换：
+    /// 2 点→Line、闭合环→椭圆、其余折线→Polyline；单点（焦点）、虚线弧段/小段回退 Ink。</summary>
+    private static UInkShape? MakeShapeFromGeneric(List<UInkShapePoint> pts, UInkStroke style, int mode)
+    {
+        if (pts.Count == 1) return null;
+        if (pts.Count == 2)
+        {
+            // mode 9 的虚线小段（步长 5）：回退 Ink，避免把一条虚线拆成多个 Shape（SHAPE-8）
+            if (mode == 9 && Dist(pts[0], pts[1]) <= 5.01) return null;
+            return NewLineShape(pts[0], pts[1], style);
+        }
+        // mode 6/7 的虚线弧段（每段约 16 点）：回退 Ink
+        if ((mode == 6 || mode == 7) && pts.Count < 48) return null;
+        if (IsClosedLoop(pts) && pts.Count >= 8)
+        {
+            if (mode == 6 || mode == 7)
+            {
+                UInkShape? ellipse = MakeEllipseShape(pts, style);
+                if (ellipse != null) return ellipse;
+            }
+            return MakePolygonShape(pts, style);
+        }
+        return MakePolylineShape(pts, style);
+    }
+
+    // ══════════════════════════════════════════════════════════
     // Board 图片 ↔ Media 辅助
     // ══════════════════════════════════════════════════════════
 

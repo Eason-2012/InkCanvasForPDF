@@ -150,13 +150,7 @@ public static class UInkTransfer
                 };
                 var rec = new UInkCanvasRecord { Canvas = canvas };
                 uint undo = 0;
-                foreach (Stroke stroke in page.Strokes)
-                {
-                    var ink = UInkConvert.StrokeToInk(stroke);
-                    if (ink == null) continue;
-                    ink.UndoId = undo++;
-                    rec.Blocks.Add(ink);
-                }
+                UInkConvert.AppendExportBlocks(page.Strokes, rec.Blocks, ref undo);   // 带图形标记的笔画写 Shape 块，其余 Ink
                 doc.Canvases.Add(rec);
             }
         }
@@ -197,13 +191,7 @@ public static class UInkTransfer
                     rec.Blocks.Add(media);
                     if (!result.Media.ContainsKey(path)) result.Media[path] = img.Png;
                 }
-                foreach (Stroke stroke in page.Strokes)
-                {
-                    var ink = UInkConvert.StrokeToInk(stroke);
-                    if (ink == null) continue;
-                    ink.UndoId = undo++;
-                    rec.Blocks.Add(ink);
-                }
+                UInkConvert.AppendExportBlocks(page.Strokes, rec.Blocks, ref undo);   // 带图形标记的笔画写 Shape 块，其余 Ink
                 doc.Canvases.Add(rec);
             }
         }

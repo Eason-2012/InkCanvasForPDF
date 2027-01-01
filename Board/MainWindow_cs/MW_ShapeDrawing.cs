@@ -3,6 +3,7 @@
 using InkCanvasForPDF.Board.Helpers;
 using InkCanvasForPDF.Controls;
 using InkCanvasForPDF.Services;
+using InkCanvasForPDF.Services.UInk;
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
@@ -305,6 +306,7 @@ namespace InkCanvasForPDF.Board
         // 其尾部（面积擦/移动/改色提交）保留在 MW_BoardCore 原位
         private void ShapeDrawing_MouseUp()
         {
+            int shapeMode = drawingShapeMode;   // 后续 BtnPen_Click 会把 drawingShapeMode 复位为 0，标记必须用这里的快照
             isShapeFinishing = true;
             isMouseDown = false;   // 提前复位（原在方法尾）：同步弹窗泵期间任何 MouseMove 立即失效
             try
@@ -367,6 +369,7 @@ namespace InkCanvasForPDF.Board
                         if (_currentCommitType == CommitReason.ShapeDrawing)
                         {
                             CuboidStrokeCollection.Add(lastTempStrokeCollection);
+                            UInkShapeTag.MarkAll(CuboidStrokeCollection, shapeMode);   // UInk 导出：标记为图形（mode=9 长方体）
                             _currentCommitType = CommitReason.UserInput;
                             timeMachine.CommitStrokeUserInputHistory(CuboidStrokeCollection);
                             CuboidStrokeCollection = null;
@@ -437,6 +440,7 @@ namespace InkCanvasForPDF.Board
                     }
                     if (collection != null)
                     {
+                        UInkShapeTag.MarkAll(collection, shapeMode);   // UInk 导出：标记为图形（含虚线拆段/曲线多笔，同组）
                         timeMachine.CommitStrokeUserInputHistory(collection);
                     }
                 }
