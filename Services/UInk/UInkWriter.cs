@@ -581,7 +581,7 @@ public static class UInkWriter
             WriteTempMain(doc, tmpMain);
             // 校验：完整重新读取临时主文件（Header 必须有效，防止写出损坏文件覆盖原文件）
             var verify = UInkReader.ReadFile(tmpMain);
-            if (verify.Status == UInkReadStatus.Rejected || verify.Document == null)
+            if (verify.Status != UInkReadStatus.Ok || verify.Document == null)
                 throw new InvalidDataException("临时 UInk 文件校验失败");
 
             // EXTRA-13：临时资源包 = 旧主文件资源 ∪ 新资源，保证替换完成前旧主文件仍能找到自己的资源

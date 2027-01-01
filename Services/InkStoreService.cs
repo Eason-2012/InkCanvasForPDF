@@ -122,6 +122,9 @@ public sealed class InkStoreService : IDisposable
     /// <summary>读出全部画板槽位图片（key=槽位 1..99）。</summary>
     public Dictionary<int, byte[]> LoadBoardImages() => LoadBlobTable("board_images", "slot");
 
+    /// <summary>读出全部 PDF 页图片（key=页码 0-based；UInk 导入的 Media 图片）。</summary>
+    public Dictionary<int, byte[]> LoadPdfImages() => LoadBlobTable("pdf_images", "page");
+
     /// <summary>读出显示位置键值（pdf_zoom/pdf_offset/pdf_page/board_current/board_total）。</summary>
     public Dictionary<string, string> LoadViewState()
     {
@@ -208,6 +211,30 @@ public sealed class InkStoreService : IDisposable
             using var cmd = conn.CreateCommand();
             cmd.CommandText = "INSERT OR REPLACE INTO board_images(slot, data) VALUES($k, $d)";
             cmd.Parameters.AddWithValue("$k", slot);
+            cmd.Parameters.AddWithValue("$d", data);
+            cmd.ExecuteNonQuery();
+        });
+    }
+
+    /// <summary>写一页 PDF 图片（0-based；null/空 = 删除该页图片行）。</summary>
+    public void SavePdfImages(int page, byte[]? data)
+    {
+        if (data == null || data.Length == 0)
+        {
+            Enqueue(conn =>
+            {
+                using var cmd = conn.CreateCommand();
+                cmd.CommandText = "DELETE FROM pdf_images WHERE page = $k";
+                cmd.Parameters.AddWithValue("$k", page);
+                cmd.ExecuteNonQuery();
+            });
+            return;
+        }
+        Enqueue(conn =>
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "INSERT OR REPLACE INTO pdf_images(page, data) VALUES($k, $d)";
+            cmd.Parameters.AddWithValue("$k", page);
             cmd.Parameters.AddWithValue("$d", data);
             cmd.ExecuteNonQuery();
         });
@@ -488,6 +515,7 @@ public sealed class InkStoreService : IDisposable
                 cmd.CommandText = """
                     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);
                     CREATE TABLE IF NOT EXISTS pdf_strokes (page INTEGER PRIMARY KEY, data BLOB);
+                    CREATE TABLE IF NOT EXISTS pdf_images (page INTEGER PRIMARY KEY, data BLOB);
                     CREATE TABLE IF NOT EXISTS board_strokes (slot INTEGER PRIMARY KEY, data BLOB);
                     CREATE TABLE IF NOT EXISTS board_images (slot INTEGER PRIMARY KEY, data BLOB);
                     CREATE TABLE IF NOT EXISTS view_state (k TEXT PRIMARY KEY, v TEXT);

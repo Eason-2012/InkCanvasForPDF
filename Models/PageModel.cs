@@ -1,8 +1,21 @@
+using System.Collections.Generic;
 using System.Windows.Ink;
 using System.Windows.Media;
 using InkCanvasForPDF.ViewModels;
 
 namespace InkCanvasForPDF.Models;
+
+/// <summary>PDF 页图片记录（UInk Media 导入；与画板 BoardImageRecord 同构）。</summary>
+public sealed class PageImageRecord
+{
+    public double X { get; set; }
+    public double Y { get; set; }
+    public double Width { get; set; }
+    public double Height { get; set; }
+    public double Opacity { get; set; } = 1;
+    public double[] Matrix { get; set; } = System.Array.Empty<double>();
+    public byte[] Png { get; set; } = System.Array.Empty<byte>();
+}
 
 /// <summary>单页 PDF：矢量页内容 + 尺寸。宽高独立保存，便于后续叠加批注画布。</summary>
 public sealed class PageModel : ViewModelBase
@@ -11,6 +24,9 @@ public sealed class PageModel : ViewModelBase
 
     /// <summary>该页墨迹批注（叠加层 StrokeCollection，直接绑定页面 InkCanvas）。</summary>
     public StrokeCollection Strokes { get; } = new();
+
+    /// <summary>该页图片批注（UInk Media 导入；渲染为页面 InkCanvas 的子元素，位于墨迹下方）。</summary>
+    public List<PageImageRecord> Images { get; } = new();
 
     private int _contentWidth;
 

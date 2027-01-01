@@ -124,9 +124,16 @@ internal sealed class UInkDecoder
         if (f["devices"].Present)
         {
             var list = new List<UInkDevice>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in ArrayItems(f["devices"], 256))
             {
-                try { list.Add(Device(item)); }
+                try
+                {
+                    var d = Device(item);
+                    // HEXT-2：注册表内 guid 不得重复；重复时保留首个，丢弃后续并告警（HEXT-13）
+                    if (!seen.Add(d.Guid)) { result.Note("HEXT-13", false); continue; }
+                    list.Add(d);
+                }
                 catch (Exception ex) when (UInkErrors.IsFieldError(ex)) { result.Note(ex is UInkDuplicateKey ? "TYPE-7" : "HEXT-13", false); }
             }
             ext.Devices = list;
@@ -134,9 +141,15 @@ internal sealed class UInkDecoder
         if (f["workspaces"].Present)
         {
             var list = new List<UInkWorkspace>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in ArrayItems(f["workspaces"], 256))
             {
-                try { list.Add(Workspace(item)); }
+                try
+                {
+                    var w = Workspace(item);
+                    if (!seen.Add(w.Guid)) { result.Note("HEXT-13", false); continue; }
+                    list.Add(w);
+                }
                 catch (Exception ex) when (UInkErrors.IsFieldError(ex)) { result.Note(ex is UInkDuplicateKey ? "TYPE-7" : "HEXT-13", false); }
             }
             ext.Workspaces = list;
@@ -157,20 +170,7 @@ internal sealed class UInkDecoder
             Name = f.Text("name"),
             Extra = UInkFields.Strings(f["extra"], false, result)
         };
-        if (deviceType == (int)UInkDeviceType.Display || deviceType < 0 || deviceType > 1)
-        {
-            if (deviceType > 1)
-            {
-                result.Note("DEV-8", false);
-                d.DeviceType = (int)UInkDeviceType.Display;
-            }
-            d.DisplayX = f.Int("x") ?? throw new UInkFieldException();
-            d.DisplayY = f.Int("y") ?? throw new UInkFieldException();
-            d.DisplayWidth = f.UInt("width") ?? throw new UInkFieldException();
-            d.DisplayHeight = f.UInt("height") ?? throw new UInkFieldException();
-            if (d.DisplayWidth == 0 || d.DisplayHeight == 0) throw new UInkFieldException();
-        }
-        else
+        if (deviceType == (int)UInkDeviceType.Window)
         {
             d.ParentDeviceGuid = f.Text("parentDeviceGuid") ?? throw new UInkFieldException();
             d.WindowX = f.Float("x") ?? throw new UInkFieldException();
@@ -180,7 +180,38 @@ internal sealed class UInkDecoder
             d.ZIndex = f.UInt("zIndex") ?? throw new UInkFieldException();
             if (!(d.WindowWidth > 0) || !(d.WindowHeight > 0)) throw new UInkFieldException();
         }
+        else if (deviceType == (int)UInkDeviceType.Display)
+        {
+            d.DisplayX = f.Int("x") ?? throw new UInkFieldException();
+            d.DisplayY = f.Int("y") ?? throw new UInkFieldException();
+            d.DisplayWidth = f.UInt("width") ?? throw new UInkFieldException();
+            d.DisplayHeight = f.UInt("height") ?? throw new UInkFieldException();
+            if (d.DisplayWidth == 0 || d.DisplayHeight == 0) throw new UInkFieldException();
+        }
+        else
+        {
+            // DEV-8 / FILE-21：不认识的 deviceType（含负数）→ 当作本次加载的临时根显示区域，几何字段容错
+            result.Note("DEV-8", false);
+            d.DeviceType = (int)UInkDeviceType.Display;
+            d.DisplayX = OptInt(f, "x") ?? 0;
+            d.DisplayY = OptInt(f, "y") ?? 0;
+            uint dw = OptUInt(f, "width") ?? 0, dh = OptUInt(f, "height") ?? 0;
+            d.DisplayWidth = dw > 0 ? dw : 1;
+            d.DisplayHeight = dh > 0 ? dh : 1;
+        }
         return d;
+    }
+
+    private static int? OptInt(UInkFields f, string name)
+    {
+        try { return f.Int(name); }
+        catch (Exception ex) when (UInkErrors.IsFieldError(ex)) { return null; }
+    }
+
+    private static uint? OptUInt(UInkFields f, string name)
+    {
+        try { return f.UInt(name); }
+        catch (Exception ex) when (UInkErrors.IsFieldError(ex)) { return null; }
     }
 
     private UInkWorkspace Workspace(UInkValue raw)
@@ -221,6 +252,17 @@ internal sealed class UInkDecoder
         };
         canvas.Viewport = Recover(f, "viewport", Viewport, "CANVAS-22");
         canvas.Background = Recover(f, "background", Background, "FILE-19");
+        // CANVAS-8：页面元数据与 viewport 只能写在第 0 层，其他图层出现时忽略并报告警告
+        if (canvas.LayerIndex > 0 && (canvas.Viewport != null || canvas.Background != null ||
+            canvas.PageState.HasValue || canvas.PageKind.HasValue || canvas.Binding.HasValue))
+        {
+            canvas.Viewport = null;
+            canvas.Background = null;
+            canvas.PageState = null;
+            canvas.PageKind = null;
+            canvas.Binding = null;
+            result.Note("CANVAS-8", false);
+        }
         return canvas;
     }
 

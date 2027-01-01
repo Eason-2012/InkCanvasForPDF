@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Ink;
 using iNKORE.UI.WPF.Modern.Controls;
+using InkCanvasForPDF.Models;
 using InkCanvasForPDF.Services.UInk;
 using Microsoft.Win32;
 
@@ -55,12 +56,28 @@ public partial class MainWindow
                 var pdfPages = new List<UInkPdfPageData>(_viewModel.Pages.Count);
                 foreach (var page in _viewModel.Pages)
                 {
+                    var pageImages = new List<UInkBoardImageData>();
+                    foreach (var img in page.Images)
+                    {
+                        if (img.Png == null || img.Png.Length == 0) continue;
+                        pageImages.Add(new UInkBoardImageData
+                        {
+                            X = img.X,
+                            Y = img.Y,
+                            Width = img.Width,
+                            Height = img.Height,
+                            Opacity = img.Opacity,
+                            Matrix = img.Matrix is { Length: 6 } ? img.Matrix : new double[] { 1, 0, 0, 1, 0, 0 },
+                            Png = img.Png
+                        });
+                    }
                     pdfPages.Add(new UInkPdfPageData
                     {
                         PageIndex = page.PageIndex,
                         Width = page.ContentWidth,
                         Height = page.ContentHeight,
-                        Strokes = page.Strokes
+                        Strokes = page.Strokes,
+                        Images = pageImages
                     });
                 }
                 pdfPageCount = pdfPages.Count;
@@ -116,13 +133,14 @@ public partial class MainWindow
             if (fromBoardSide)
             {
                 imported.PdfPages.Clear();   // 画板端导入仅包含画板页
+                imported.PdfImages.Clear();
                 if (imported.BoardPages.Count == 0)
                 {
                     ShowFloatingTip("该文件中没有画板墨迹页", InfoBarSeverity.Warning);
                     return;
                 }
             }
-            else if (imported.PdfPages.Count == 0 && imported.BoardPages.Count == 0)
+            else if (imported.PdfPages.Count == 0 && imported.PdfImages.Count == 0 && imported.BoardPages.Count == 0)
             {
                 ShowFloatingTip("该文件中没有可导入的墨迹页", InfoBarSeverity.Warning);
                 return;
@@ -149,6 +167,42 @@ public partial class MainWindow
                 if (mode == UInkImportMode.Overwrite) page.Strokes.Clear();
                 if (kv.Value.Count > 0) page.Strokes.Add(kv.Value);
             }
+
+            // PDF 页图片（UInk Media 导入）：覆盖模式替换该页图片，追加模式追加；写持久化并刷新已挂载画布
+            if (mode == UInkImportMode.Overwrite)
+            {
+                foreach (var pageIndex in pdfTargets.Keys)
+                {
+                    if (imported.PdfImages.ContainsKey(pageIndex)) continue;
+                    var page = _viewModel.Pages[pageIndex];
+                    if (page.Images.Count == 0) continue;
+                    page.Images.Clear();
+                    PersistPageImages(pageIndex, page);
+                    RefreshPageImages(pageIndex);
+                }
+            }
+            foreach (var kv in imported.PdfImages.OrderBy(x => x.Key))
+            {
+                if (kv.Key < 0 || kv.Key >= _viewModel.Pages.Count) continue;
+                var page = _viewModel.Pages[kv.Key];
+                if (mode == UInkImportMode.Overwrite) page.Images.Clear();
+                foreach (var img in kv.Value)
+                {
+                    if (img.Png == null || img.Png.Length == 0) continue;
+                    page.Images.Add(new PageImageRecord
+                    {
+                        X = img.X,
+                        Y = img.Y,
+                        Width = img.Width,
+                        Height = img.Height,
+                        Opacity = img.Opacity,
+                        Matrix = img.Matrix is { Length: 6 } ? img.Matrix : new double[] { 1, 0, 0, 1, 0, 0 },
+                        Png = img.Png
+                    });
+                }
+                PersistPageImages(kv.Key, page);
+                RefreshPageImages(kv.Key);
+            }
             if (imported.BoardPages.Count > 0)
                 Board.ApplyImportedBoardUInk(imported.BoardPages, mode == UInkImportMode.Append, _viewModel.InkStore);
 
@@ -171,6 +225,23 @@ public partial class MainWindow
             App.Log("UInk.Import", ex);
             ShowFloatingTip("导入墨迹失败，请查看错误日志", InfoBarSeverity.Error);
         }
+    }
+
+    private void PersistPageImages(int pageIndex, PageModel page)
+    {
+        var store = _viewModel.InkStore;
+        if (store == null) return;
+        byte[]? json = page.Images.Count == 0
+            ? null
+            : System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(page.Images);
+        store.SavePdfImages(pageIndex, json);
+    }
+
+    private void RefreshPageImages(int pageIndex)
+    {
+        foreach (var canvas in _pageInkCanvases)
+            if (canvas.DataContext is PageModel pm && pm.PageIndex == pageIndex)
+                AttachPageImages(canvas, pm);
     }
 
     private static string BuildImportDescription(int pdfPageCount, int boardPageCount, UInkImportResult imported, bool fromBoardSide)

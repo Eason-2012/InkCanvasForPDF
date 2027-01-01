@@ -166,6 +166,14 @@ public static class UInkConvert
         {
             note?.Invoke("NIB-7");
         }
+        else if (ink.Nib == null &&
+                 (ink.InkType == (int)UInkInkType.Highlighter || ink.InkType == (int)UInkInkType.AdvancedHighlighter))
+        {
+            // UInk 1.0 文件没有 nib 字段（1.1 新增）：荧光笔按 Inkeys 惯例 1:8 竖直矩形还原（VER-5 尽力读取，
+            // width 即笔尖高度，见笔尖与端帽页「Inkeys 的取值」）
+            rectangle = true;
+            aspect = 0.125;
+        }
         if (!rectangle && ink.Cap.GetValueOrDefault() != 0) note?.Invoke("capApprox");
 
         bool ellipseNib = false;
@@ -299,6 +307,126 @@ public static class UInkConvert
     }
 
     // ══════════════════════════════════════════════════════════
+    // Inkeys 附加级 Erase Ink：导入时把擦除烘焙进笔画几何（规范兼容导出条款：
+    // 被擦到的 Ink/Shape 切断成剩余片段、删除 Erase Ink），使导入画面与 Inkeys 一致
+    // ══════════════════════════════════════════════════════════
+
+    private readonly struct EraseSample
+    {
+        public readonly double X, Y, HalfW, HalfH;
+        public readonly bool Rect;
+        public EraseSample(double x, double y, double halfW, double halfH, bool rect)
+            => (X, Y, HalfW, HalfH, Rect) = (x, y, halfW, halfH, rect);
+    }
+
+    /// <summary>把一条 Erase Ink 作用于已收集的笔画（INK-11）：按 nib 形状（圆形/矩形）× 每点宽度 × viewport
+    /// 缩放，沿轨迹密集采样并把命中的笔画切断为剩余片段（片段保留原 DrawingAttributes）。</summary>
+    public static void ApplyEraseInk(StrokeCollection strokes, UInkInk erase, UInkViewportTransform vp,
+        Action<string>? note = null)
+    {
+        if (erase.Points == null || erase.Points.Length == 0 || strokes.Count == 0) return;
+        if (erase.Nib != null && erase.Nib.Orientation == 1) note?.Invoke("nibDirectionApprox");
+
+        bool rect = erase.Nib != null && erase.Nib.Shape == 1 &&
+                    erase.Nib.Aspect.HasValue && float.IsFinite(erase.Nib.Aspect.Value) && erase.Nib.Aspect.Value > 0;
+        if (erase.Nib != null && erase.Nib.Shape == 1 && !rect) note?.Invoke("NIB-6");
+        double aspect = rect ? erase.Nib!.Aspect!.Value : 1.0;
+
+        // 1) 轨迹稠密采样（INK-4：首点绝对、其余位移；width = 圆形直径 / 矩形笔尖高度）
+        var samples = new List<EraseSample>();
+        double x = 0, y = 0, prevX = 0, prevY = 0, maxHalf = 1;
+        for (int i = 0; i < erase.Points.Length && samples.Count < 200_000; i++)
+        {
+            var p = erase.Points[i];
+            x = i == 0 ? p.X : x + p.X;
+            y = i == 0 ? p.Y : y + p.Y;
+            double w = p.Width * vp.Len;
+            if (!double.IsFinite(w) || w <= 0) w = vp.Len;
+            double halfH = w / 2.0;
+            double halfW = rect ? halfH * aspect : halfH;
+            if (i > 0)
+            {
+                double dx = x - prevX, dy = y - prevY;
+                double len = Math.Sqrt(dx * dx + dy * dy);
+                double step = Math.Max(0.5, Math.Min(halfW, halfH) * 0.6);
+                int n = Math.Clamp((int)(len / step), 1, 4096);
+                for (int k = 1; k < n && samples.Count < 200_000; k++)
+                {
+                    double t = (double)k / n;
+                    samples.Add(new EraseSample(vp.MapX(prevX + dx * t), vp.MapY(prevY + dy * t), halfW, halfH, rect));
+                }
+            }
+            samples.Add(new EraseSample(vp.MapX(x), vp.MapY(y), halfW, halfH, rect));
+            prevX = x;
+            prevY = y;
+            maxHalf = Math.Max(maxHalf, Math.Max(halfW, halfH));
+        }
+        if (samples.Count == 0) return;
+
+        // 2) 均匀网格加速命中
+        double cell = Math.Max(4.0, maxHalf * 2.0);
+        var grid = new Dictionary<(int, int), List<int>>();
+        for (int si = 0; si < samples.Count; si++)
+        {
+            var key = ((int)Math.Floor(samples[si].X / cell), (int)Math.Floor(samples[si].Y / cell));
+            if (!grid.TryGetValue(key, out var list)) grid[key] = list = new List<int>();
+            list.Add(si);
+        }
+
+        // 3) 逐笔画命中切断（未命中连续段替换原笔画；Erase 不作用于 Media）
+        var toRemove = new List<Stroke>();
+        var toAdd = new List<Stroke>();
+        foreach (Stroke stroke in strokes)
+        {
+            bool anyHit = false;
+            var runs = new List<StylusPointCollection>();
+            StylusPointCollection? cur = null;
+            foreach (StylusPoint sp in stroke.StylusPoints)
+            {
+                if (HitErase(samples, grid, cell, sp.X, sp.Y))
+                {
+                    anyHit = true;
+                    cur = null;
+                }
+                else
+                {
+                    if (cur == null) { cur = new StylusPointCollection(); runs.Add(cur); }
+                    cur.Add(sp);
+                }
+            }
+            if (!anyHit) continue;
+            toRemove.Add(stroke);
+            var da = stroke.DrawingAttributes;
+            foreach (var run in runs)
+                if (run.Count > 0) toAdd.Add(new Stroke(run, da.Clone()));
+        }
+        if (toRemove.Count == 0) return;
+        foreach (Stroke s in toRemove) strokes.Remove(s);
+        foreach (Stroke s in toAdd) strokes.Add(s);
+    }
+
+    private static bool HitErase(List<EraseSample> samples, Dictionary<(int, int), List<int>> grid,
+        double cell, double px, double py)
+    {
+        int cx = (int)Math.Floor(px / cell), cy = (int)Math.Floor(py / cell);
+        for (int gx = cx - 1; gx <= cx + 1; gx++)
+            for (int gy = cy - 1; gy <= cy + 1; gy++)
+            {
+                if (!grid.TryGetValue((gx, gy), out var list)) continue;
+                foreach (int si in list)
+                {
+                    var s = samples[si];
+                    double dx = Math.Abs(px - s.X), dy = Math.Abs(py - s.Y);
+                    if (dx > s.HalfW || dy > s.HalfH) continue;
+                    if (s.Rect) return true;
+                    double nx = dx / s.HalfW, ny = dy / s.HalfH;
+                    if (nx * nx + ny * ny <= 1.0) return true;
+                }
+            }
+        return false;
+    }
+
+    // ══════════════════════════════════════════════════════════
     // UInk Shape → WPF Strokes（描边/虚线/箭头/圆角；填充以轮廓近似）
     // ══════════════════════════════════════════════════════════
 
@@ -320,14 +448,12 @@ public static class UInkConvert
             rgb = st.Color?.Fallback ?? 0;
             opacity = st.Opacity;
             width = vp.Length(st.Width);
-            if (fill != null) note?.Invoke("shapeFillApprox");
         }
         else
         {
             rgb = fill!.Color?.Fallback ?? 0;
             opacity = fill.Opacity;
             width = vp.Length(4);
-            note?.Invoke("shapeFillApprox");
         }
         if (st?.Color?.Components != null || fill?.Color?.Components != null) note?.Invoke("COLOR-2");
         if (!double.IsFinite(width) || width <= 0) width = 2;
@@ -359,6 +485,41 @@ public static class UInkConvert
         var result = new StrokeCollection();
         bool closed = shape.ShapeType != (int)UInkShapeType.Line && shape.ShapeType != (int)UInkShapeType.Polyline;
 
+        // 核心级：单色填充（SHAPE-4 闭合图形；填充在下、描边在上）
+        bool filled = false;
+        if (fill != null && closed)
+        {
+            var fillDa = new DrawingAttributes
+            {
+                Color = BlockColorRgb(fill.Color?.Fallback ?? 0, fill.Opacity),
+                IgnorePressure = true,
+                FitToCurve = false,
+                StylusTip = StylusTip.Ellipse,
+                StylusTipTransform = Matrix.Identity
+            };
+            Stroke? roundFill = TryMakeRoundFillStroke(shape, fill, fillDa, vp);
+            if (roundFill != null)
+            {
+                result.Add(roundFill);
+                filled = true;
+            }
+            else
+            {
+                foreach (Stroke fs in MakeFillStrokes(pts, fillDa, vp)) result.Add(fs);
+                filled = result.Count > 0;
+            }
+        }
+        if (st == null)
+        {
+            if (!filled)
+            {
+                note?.Invoke("shapeFillApprox");
+                result.Add(MakePolylineStroke(pts, da));
+            }
+            return result.Count > 0 ? result : null;
+        }
+        if (fill != null && !filled) note?.Invoke("shapeFillApprox");
+
         bool hasDash = st?.DashArray is { Count: > 0 } &&
                        st.DashArray.Count % 2 == 0 &&
                        st.DashArray.TrueForAll(v => float.IsFinite(v) && v >= 0) &&
@@ -368,7 +529,10 @@ public static class UInkConvert
         {
             float dashOffset = st!.DashOffset ?? 0f;
             if (!float.IsFinite(dashOffset)) dashOffset = 0f;
-            AddDashedStrokes(result, pts, st.DashArray!, dashOffset, st.LineCap ?? 0, da);
+            // CANVAS-17/SHAPE-6：dashArray 与 dashOffset 和坐标同单位，随 viewport 缩放
+            var dashScaled = new List<float>(st.DashArray!.Count);
+            foreach (var d in st.DashArray!) dashScaled.Add((float)(d * vp.Len));
+            AddDashedStrokes(result, pts, dashScaled, (float)(dashOffset * vp.Len), st.LineCap ?? 0, da);
         }
         else
         {
@@ -459,8 +623,9 @@ public static class UInkConvert
         int sub = Math.Max(2, (int)Math.Ceiling((Math.PI / 2) / Math.Max(step, 1e-4)));
         for (int k = 0; k < 4; k++)
         {
+            // 角序：0 右上 → 1 右下 → 2 左下 → 3 左上（顺时针，y 轴向下）
             double ccx = (k == 0 || k == 1) ? rx - crx : -(rx - crx);
-            double ccy = k < 2 ? -(ry - cry) : (ry - cry);
+            double ccy = (k == 0 || k == 3) ? -(ry - cry) : (ry - cry);
             double start = -Math.PI / 2 + k * Math.PI / 2;
             for (int j = 0; j <= sub; j++)
             {
@@ -498,6 +663,76 @@ public static class UInkConvert
         var sps = new StylusPointCollection(pts.Count);
         foreach (var p in pts) sps.Add(new StylusPoint(p.x, p.y, 0.5f));
         return new Stroke(sps, da);
+    }
+
+    /// <summary>几何墨迹点（填充 Circle）一律用正圆绘制：单点墨迹 + 圆笔尖（Width = Height），直径按等比长度系数换算；
+    /// 其它几何填充返回 null，由扫描线填充处理。</summary>
+    private static Stroke? TryMakeRoundFillStroke(UInkShape shape, UInkFill fill, DrawingAttributes fillDa,
+        UInkViewportTransform vp)
+    {
+        if (shape.ShapeType != (int)UInkShapeType.Circle || shape.Geometry is not UInkCircleGeometry cg) return null;
+        double cx = vp.MapX(cg.CenterX), cy = vp.MapY(cg.CenterY);
+        if (!(cx >= StylusPoint.MinXY && cx <= StylusPoint.MaxXY && cy >= StylusPoint.MinXY && cy <= StylusPoint.MaxXY))
+            return null;
+        double diameter = 2.0 * cg.Radius * vp.Len;
+        if (!double.IsFinite(diameter) ||
+            diameter < DrawingAttributes.MinWidth || diameter > DrawingAttributes.MaxWidth ||
+            diameter < DrawingAttributes.MinHeight || diameter > DrawingAttributes.MaxHeight)
+            return null;
+        var da = new DrawingAttributes
+        {
+            Color = fillDa.Color,
+            Width = diameter,
+            Height = diameter,
+            IgnorePressure = true,
+            FitToCurve = false,
+            StylusTip = StylusTip.Ellipse,
+            StylusTipTransform = Matrix.Identity
+        };
+        return new Stroke(new StylusPointCollection { new StylusPoint(cx, cy) }, da);
+    }
+
+    /// <summary>闭合轮廓的单色填充：扫描线求交成对切段，用与间距等宽的横向笔画铺满（SHAPE-4 非零环绕，
+    /// 轮廓为简单环时与偶奇规则等价）。返回填充笔画列表（可能为空 = 退化几何）。</summary>
+    private static List<Stroke> MakeFillStrokes(List<(double x, double y)> ring, DrawingAttributes fillDa,
+        UInkViewportTransform vp)
+    {
+        var list = new List<Stroke>();
+        if (ring.Count < 3) return list;
+        double minY = double.MaxValue, maxY = double.MinValue;
+        foreach (var p in ring)
+        {
+            if (!double.IsFinite(p.y)) return list;
+            if (p.y < minY) minY = p.y;
+            if (p.y > maxY) maxY = p.y;
+        }
+        double spacing = Math.Clamp(vp.Length(4), 2.0, 12.0);
+        if (!(spacing > 0)) return list;
+        fillDa.Width = spacing;
+        fillDa.Height = spacing;
+        var xs = new List<double>(16);
+        int guard = 0;
+        for (double y = minY + spacing / 2; y < maxY && guard++ < 4096; y += spacing)
+        {
+            xs.Clear();
+            for (int i = 0, n = ring.Count; i < n - 1; i++)
+            {
+                var a = ring[i];
+                var b = ring[i + 1];
+                if ((a.y <= y && b.y > y) || (b.y <= y && a.y > y))
+                    xs.Add(a.x + (b.x - a.x) * (y - a.y) / (b.y - a.y));
+            }
+            if (xs.Count < 2) continue;
+            xs.Sort();
+            for (int k = 0; k + 1 < xs.Count; k += 2)
+            {
+                double x0 = xs[k], x1 = xs[k + 1];
+                if (x1 - x0 < 0.5) continue;
+                double mx = (x0 + x1) / 2;
+                list.Add(MakePolylineStroke(new List<(double x, double y)> { (x0, y), (mx, y), (x1, y) }, fillDa));
+            }
+        }
+        return list;
     }
 
     private static void AddDashedStrokes(StrokeCollection output, List<(double x, double y)> pts,
@@ -720,6 +955,25 @@ public static class UInkConvert
                 if (ink == null) continue;
                 ink.UndoId = undo;
                 output.Add(ink);
+            }
+        }
+        // SHAPE-11：组内全部为 Shape 时写图形对象层（首部件完整 object，后续 ref+partIndex，共享 undoId）
+        int partTotal = output.Count - before;
+        if (partTotal > 1)
+        {
+            bool allShapes = true;
+            for (int i = before; i < output.Count; i++)
+                if (output[i] is not UInkShape) { allShapes = false; break; }
+            if (allShapes)
+            {
+                string id = Guid.NewGuid().ToString("D");
+                for (int i = before, pi = 0; i < output.Count; i++, pi++)
+                {
+                    var sh = (UInkShape)output[i];
+                    sh.Object = pi == 0
+                        ? new UInkShapeObject { Id = id, Revision = 1, PartCount = (uint)partTotal }
+                        : new UInkShapeObject { Ref = id, PartIndex = (uint)pi };
+                }
             }
         }
         if (output.Count > before) undoId++;
@@ -1157,7 +1411,8 @@ public static class UInkConvert
         };
     }
 
-    public static bool TryMediaToBoardImage(UInkMedia media, byte[]? archiveBytes, out UInkBoardImageData? data, Action<string>? note = null)
+    public static bool TryMediaToBoardImage(UInkMedia media, byte[]? archiveBytes, UInkViewportTransform vp,
+        out UInkBoardImageData? data, Action<string>? note = null)
     {
         data = null;
         if (archiveBytes == null || archiveBytes.Length == 0)
@@ -1166,18 +1421,28 @@ public static class UInkConvert
             return false;
         }
         string mime = (media.MimeType ?? "").ToLowerInvariant();
-        if (mime == "image/svg+xml")
-        {
-            note?.Invoke("MEDIA-7");   // SVG 不支持（静态安全降级不渲染）
-            return false;
-        }
-        if (!mime.StartsWith("image/"))
+        // EXTRA-10：标准级注册图片类型白名单 + 魔数与 mimeType 一致性嗅探
+        if (!MatchesMimeMagic(mime, archiveBytes))
         {
             note?.Invoke("EXTRA-10");
             return false;
         }
-        var bmp = DecodeBitmap(archiveBytes, note);
-        if (bmp == null) return false;
+        BitmapSource? bmp;
+        if (mime == "image/svg+xml")
+        {
+            // MEDIA-7 / EXTRA-9：安全静态渲染（禁脚本/外链），按 Media 框尺寸出图
+            bmp = SvgRenderer.Render(archiveBytes, media.Width ?? 0, media.Height ?? 0);
+            if (bmp == null)
+            {
+                note?.Invoke("EXTRA-10");
+                return false;
+            }
+        }
+        else
+        {
+            bmp = DecodeBitmap(archiveBytes, note);
+            if (bmp == null) return false;
+        }
         if (media.Crop != null)
         {
             int x = (int)Math.Round(Math.Max(0, media.Crop.X));
@@ -1192,25 +1457,107 @@ public static class UInkConvert
             }
             else note?.Invoke("MEDIA-3");
         }
-        var png = EncodePng(bmp);
-        if (png == null) return false;
         float[] m = media.Transform ?? UInkMedia.IdentityMatrix();
         if (m.Length != 6 || !Array.TrueForAll(m, float.IsFinite)) m = UInkMedia.IdentityMatrix();
         double width = media.Width ?? bmp.PixelWidth;
         double height = media.Height ?? bmp.PixelHeight;
         if (!(width > 0) || !(height > 0)) return false;
+
+        // MEDIA-1：先 crop、再按 fit 放进框、最后 transform（fit 折算进框尺寸/偏移，Cover/None 裁切烘焙进位图）
+        double boxW = width, boxH = height, offX = 0, offY = 0;
+        int fit = media.Fit ?? 0;
+        double iw = bmp.PixelWidth, ih = bmp.PixelHeight;
+        if (fit == 1)         // Contain：等比完整放进框内居中，空白透明
+        {
+            double s = Math.Min(width / iw, height / ih);
+            if (s > 0 && double.IsFinite(s))
+            {
+                boxW = iw * s;
+                boxH = ih * s;
+                offX = (width - boxW) / 2.0;
+                offY = (height - boxH) / 2.0;
+            }
+        }
+        else if (fit == 2)    // Cover：等比铺满框居中，超出裁掉（裁到框宽高比后按 Fill 拉伸）
+        {
+            var cropRect = AspectCropRect(iw, ih, width, height);
+            if (cropRect.HasValue)
+            {
+                var c = new CroppedBitmap(bmp, cropRect.Value);
+                c.Freeze();
+                bmp = c;
+            }
+        }
+        else if (fit == 3)    // None：原始像素 1:1 放框左上角，超出裁掉
+        {
+            int cw = (int)Math.Min(iw, Math.Max(1, Math.Floor(width)));
+            int ch = (int)Math.Min(ih, Math.Max(1, Math.Floor(height)));
+            if (cw < iw || ch < ih)
+            {
+                var c = new CroppedBitmap(bmp, new Int32Rect(0, 0, cw, ch));
+                c.Freeze();
+                bmp = c;
+            }
+            boxW = cw;
+            boxH = ch;
+        }
+        // CANVAS-17：Media 同样受 viewport 映射（框尺寸与位置逐轴缩放）
+        // fit 偏移先经媒体 transform 的线性部分（MEDIA-1：crop → fit → transform 顺序）
+        var png = EncodePng(bmp);
+        if (png == null) return false;
+        double tx = m[0] * offX + m[2] * offY + m[4];
+        double ty = m[1] * offX + m[3] * offY + m[5];
         data = new UInkBoardImageData
         {
-            X = m[4],
-            Y = m[5],
-            Width = width,
-            Height = height,
+            X = vp.MapX(tx),
+            Y = vp.MapY(ty),
+            Width = Math.Max(1, vp.Ax * boxW),
+            Height = Math.Max(1, vp.Ay * boxH),
             Opacity = Math.Clamp(media.Opacity ?? 1f, 0f, 1f),
-            Matrix = new double[] { m[0], m[1], m[2], m[3], 0, 0 },
+            Matrix = new double[] { vp.Ax * m[0], vp.Ay * m[1], vp.Ax * m[2], vp.Ay * m[3], 0, 0 },
             Png = png
         };
-        if (media.Fit is int fit && fit != 0) note?.Invoke("mediaFitApprox");
         return true;
+    }
+
+    /// <summary>把位图裁到目标宽高比（居中）；已同比例或无效时返回 null。</summary>
+    private static Int32Rect? AspectCropRect(double iw, double ih, double targetW, double targetH)
+    {
+        if (!(iw > 0) || !(ih > 0) || !(targetW > 0) || !(targetH > 0)) return null;
+        double ar = targetW / targetH, src = iw / ih;
+        if (Math.Abs(ar - src) < 1e-6) return null;
+        if (src > ar)
+        {
+            int cw = (int)Math.Round(ih * ar);
+            if (cw < 1 || cw >= iw) return null;
+            return new Int32Rect((int)((iw - cw) / 2), 0, cw, (int)ih);
+        }
+        else
+        {
+            int ch = (int)Math.Round(iw / ar);
+            if (ch < 1 || ch >= ih) return null;
+            return new Int32Rect(0, (int)((ih - ch) / 2), (int)iw, ch);
+        }
+    }
+
+    /// <summary>EXTRA-10：mimeType 白名单（PNG/JPEG/SVG）与内容魔数一致性。</summary>
+    private static bool MatchesMimeMagic(string mime, byte[] bytes)
+    {
+        switch (mime)
+        {
+            case "image/png":
+                return bytes.Length >= 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47
+                    && bytes[4] == 0x0D && bytes[5] == 0x0A && bytes[6] == 0x1A && bytes[7] == 0x0A;
+            case "image/jpeg":
+                return bytes.Length >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF;
+            case "image/svg+xml":
+                // 头部（跳过 BOM/空白/XML 声明与注释）应出现 <svg 根元素
+                string head = System.Text.Encoding.UTF8.GetString(bytes, 0, Math.Min(bytes.Length, 4096))
+                    .TrimStart('﻿', ' ', '\t', '\r', '\n');
+                return head.Contains("<svg", StringComparison.OrdinalIgnoreCase);
+            default:
+                return false;   // 不认识的 mimeType：资源视为不可用
+        }
     }
 
     private static BitmapSource? DecodeBitmap(byte[] bytes, Action<string>? note)

@@ -739,13 +739,13 @@
                     </Grid.Resources>
                     <ikw:SimpleStackPanel x:Name="BlackboardLeftBarPanel" Orientation="Horizontal">
                         <Button
-                            Width="60"
+                            Width="55"
                             Height="55"
                             Padding="0"
                             BorderThickness="0"
                             Click="ImageBlackboard_Click">
                             <Border
-                                Width="60"
+                                Width="55"
                                 Height="55"
                                 Background="{DynamicResource BoardBarBackground}"
                                 CornerRadius="5">

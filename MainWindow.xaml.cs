@@ -1,6 +1,8 @@
 using System.Collections.Specialized;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Text.Json;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -1895,6 +1897,64 @@ public partial class MainWindow : Window
         }
 
         // 在绘点采集挂在 PageInkCanvas 的笔线程插件上（TraceStore），此处无需再创建 UI 层采集器
+
+        // UInk Media 导入的页面图片（位于墨迹下方）：Loaded 可能多次触发，先清旧图再按模型重建
+        AttachPageImages(inkCanvas, page);
+    }
+
+    private const string PageImageTag = "uink-page-image";
+
+    /// <summary>按 PageModel.Images 重建页面图片子元素（InkCanvas.Children；不可命中，不参与墨迹选择/擦除）。</summary>
+    private void AttachPageImages(InkCanvas inkCanvas, PageModel page)
+    {
+        for (int i = inkCanvas.Children.Count - 1; i >= 0; i--)
+        {
+            if (inkCanvas.Children[i] is Image { Tag: PageImageTag })
+                inkCanvas.Children.RemoveAt(i);
+        }
+        foreach (var rec in page.Images)
+        {
+            if (rec.Png == null || rec.Png.Length == 0 || !(rec.Width > 0) || !(rec.Height > 0)) continue;
+            var bmp = DecodePageImage(rec.Png);
+            if (bmp == null) continue;
+            var img = new Image
+            {
+                Source = bmp,
+                Width = rec.Width,
+                Height = rec.Height,
+                Stretch = Stretch.Fill,
+                Opacity = Math.Clamp(rec.Opacity, 0, 1),
+                Tag = PageImageTag,
+                IsHitTestVisible = false
+            };
+            InkCanvas.SetLeft(img, rec.X);
+            InkCanvas.SetTop(img, rec.Y);
+            if (rec.Matrix is { Length: 6 })
+            {
+                var m = new Matrix(rec.Matrix[0], rec.Matrix[1], rec.Matrix[2], rec.Matrix[3], rec.Matrix[4], rec.Matrix[5]);
+                if (!m.IsIdentity) img.RenderTransform = new MatrixTransform(m);
+            }
+            inkCanvas.Children.Add(img);
+        }
+    }
+
+    private static BitmapSource? DecodePageImage(byte[] png)
+    {
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.StreamSource = new MemoryStream(png);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch (Exception ex)
+        {
+            App.Log("PDF页图片解码", ex);
+            return null;
+        }
     }
 
     /// <summary>停顿强制识别触发门（PDF 宿主）：画笔工具、非荧光笔、非形状模式、内建墨迹模式。
@@ -3031,6 +3091,30 @@ public partial class MainWindow : Window
                 }
             }
             finally { _currentCommitType = prev; }
+
+            // UInk Media 导入的 PDF 页图片恢复（JSON 记录 → PageModel.Images）；已挂载页同步重建图片子元素
+            if (data.PageImages != null && data.PageImages.Count > 0)
+            {
+                foreach (var (index, bytes) in data.PageImages)
+                {
+                    if (index < 0 || index >= _viewModel.Pages.Count) continue;
+                    try
+                    {
+                        var records = JsonSerializer.Deserialize<List<PageImageRecord>>(bytes);
+                        if (records == null || records.Count == 0) continue;
+                        var page = _viewModel.Pages[index];
+                        page.Images.Clear();
+                        page.Images.AddRange(records);
+                    }
+                    catch (Exception ex)
+                    {
+                        App.Log($"RestoreInkData images p{index}", ex);
+                    }
+                }
+                foreach (var canvas in _pageInkCanvases)
+                    if (canvas.DataContext is PageModel pm && data.PageImages.ContainsKey(pm.PageIndex))
+                        AttachPageImages(canvas, pm);
+            }
 
             RestartThumbInkRefreshTimer();   // 恢复完成后统一触发缩略图墨迹刷新（含未触发 StrokesChanged 的页）
 

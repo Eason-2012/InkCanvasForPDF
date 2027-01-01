@@ -12,6 +12,7 @@ public sealed class UInkPdfPageData
     public double Width;
     public double Height;
     public StrokeCollection Strokes = new();
+    public List<UInkBoardImageData> Images = new();
 }
 
 public sealed class UInkBoardImageData
@@ -38,6 +39,7 @@ public sealed class UInkExportResult
 public sealed class UInkImportResult
 {
     public Dictionary<int, StrokeCollection> PdfPages = new();
+    public Dictionary<int, List<UInkBoardImageData>> PdfImages = new();
     public Dictionary<int, UInkBoardPageData> BoardPages = new();
     public List<string> Notes = new();
     public int SkippedBlocks;
@@ -49,8 +51,42 @@ public sealed class UInkImportResult
         var kinds = Notes.Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
         if (kinds.Count == 0) return "";
         if (kinds.Count > 8) kinds = kinds.Take(8).ToList();
-        return "（部分内容按规范回退：" + string.Join("、", kinds) + "）";
+        // COMPAT-4：回退结果与原软件可能不同时要提示用户，编号翻译成人话，未知编号原样显示
+        return "（部分内容按规范回退：" + string.Join("、", kinds.Select(DescribeNote)) + "）";
     }
+
+    private static string DescribeNote(string code) => code switch
+    {
+        "VER-4" => "文件来自更新的 UInk 版本，部分内容可能无法显示",
+        "VER-5" => "文件来自 UInk 1.0，部分内容可能无法正确显示",
+        "FILE-16" => "文件尾部不完整，已读取完整部分",
+        "FILE-17" => "文件中间损坏，损坏之后的内容未读取",
+        "CLEAR-7" => "含清空画布记录，已只显示最后一次清空之后的内容",
+        "EXTRA-11" => "部分图片资源缺失",
+        "EXTRA-10" => "部分资源类型不支持",
+        "MEDIA-7" => "SVG 图片暂不支持显示",
+        "MEDIA-pdf-skip" => "PDF 页图片暂不支持导入",
+        "MEDIA-unsupported" => "部分媒体（PDF/音视频）暂不支持",
+        "slideId-fallback" => "PPT 幻灯片绑定已按页码对应",
+        "CANVAS-11" => "保留页未导入",
+        "canvas-end-screen" => "结束页未导入",
+        "board-slot-range" => "画板页数超出槽位范围，部分页未导入",
+        "DEV-multi-fallback" => "多屏文件仅导入了单块屏幕的页面",
+        "CANVAS-24" => "部分页面引用缺失，已临时修复显示",
+        "FILE-23" => "部分页面引用缺失，已临时修复显示",
+        "HEXT-14" => "未知场景类型已按白板处理",
+        "ws-merge" => "多个场景已合并导入",
+        "shapeFillApprox" => "图形填充以轮廓近似",
+        "bg-fallback" => "页面背景颜色/图案未绘制，按软件默认背景显示",
+        "capApprox" => "笔迹端帽按圆头近似",
+        "nibDirectionApprox" => "笔尖方向按固定方向近似",
+        "mediaFitApprox" => "图片适配方式按拉伸近似",
+        "tipSizeApprox" => "部分粗细超出范围已钳制",
+        "coordinateRange" => "部分坐标超出范围被跳过",
+        "INK-13" => "未知笔类型已按普通笔显示",
+        "SHAPE-20" => "含无法识别的图形类型已跳过",
+        _ => code,
+    };
 }
 
 /// <summary>UInk 导出/导入的页面与块编排（PDF 端 Presentation + 画板端 Whiteboard）。</summary>
@@ -150,6 +186,18 @@ public static class UInkTransfer
                 };
                 var rec = new UInkCanvasRecord { Canvas = canvas };
                 uint undo = 0;
+                // 图片先于墨迹（位于墨迹下方），与画板端一致
+                foreach (var img in page.Images)
+                {
+                    if (img.Png == null || img.Png.Length == 0) continue;
+                    if (!(img.Width > 0) || !(img.Height > 0)) continue;
+                    string hash = Convert.ToHexString(SHA256.HashData(img.Png)).Substring(0, 16).ToLowerInvariant();
+                    string path = "images/" + hash + ".png";
+                    var media = UInkConvert.BoardImageToMedia(img, path);
+                    media.UndoId = undo++;
+                    rec.Blocks.Add(media);
+                    if (!result.Media.ContainsKey(path)) result.Media[path] = img.Png;
+                }
                 UInkConvert.AppendExportBlocks(page.Strokes, rec.Blocks, ref undo);   // 带图形标记的笔画写 Shape 块，其余 Ink
                 doc.Canvases.Add(rec);
             }
@@ -184,6 +232,7 @@ public static class UInkTransfer
                 foreach (var img in page.Images)
                 {
                     if (img.Png == null || img.Png.Length == 0) continue;
+                    if (!(img.Width > 0) || !(img.Height > 0)) continue;   // MEDIA-13：视觉媒体框尺寸必须大于 0
                     string hash = Convert.ToHexString(SHA256.HashData(img.Png)).Substring(0, 16).ToLowerInvariant();
                     string path = "images/" + hash + ".png";
                     var media = UInkConvert.BoardImageToMedia(img, path);
@@ -240,27 +289,27 @@ public static class UInkTransfer
             }
         }
 
-        // Device 注册表（核心级回退：只取第一个注册 Device；隐式单例取全部）
+        // Device 注册表（FILE-9：每页优先取第一个注册 Device 上的 Canvas；该 Device 没有这一页时按注册顺序
+        // 取第一个有这一页 Canvas 的 Device；空/未注册 GUID → 临时根 Device，保留并告警 CANVAS-24）
         var devices = doc.HeaderExtension?.Devices;
         bool explicitDev = devices != null && devices.Count > 0;
         string firstDev = explicitDev ? devices![0].Guid : "";
-        (double W, double H)? deviceSize = null;
-        if (explicitDev)
+        var deviceOrder = explicitDev ? devices!.Select(d => d.Guid).ToList() : new List<string>();
+        var deviceSet = new HashSet<string>(deviceOrder, StringComparer.OrdinalIgnoreCase);
+        (double W, double H)? DeviceSize(string? guid)
         {
-            var d0 = devices![0];
-            if (d0.DeviceType == (int)UInkDeviceType.Display && d0.DisplayWidth > 0 && d0.DisplayHeight > 0)
-                deviceSize = (d0.DisplayWidth, d0.DisplayHeight);
-            else if (d0.DeviceType == (int)UInkDeviceType.Window && d0.WindowWidth > 0 && d0.WindowHeight > 0)
-                deviceSize = (d0.WindowWidth, d0.WindowHeight);
+            if (!explicitDev || string.IsNullOrEmpty(guid)) return null;
+            var d = devices!.FirstOrDefault(x => string.Equals(x.Guid, guid, StringComparison.OrdinalIgnoreCase));
+            if (d == null) return null;
+            if (d.DeviceType == (int)UInkDeviceType.Display && d.DisplayWidth > 0 && d.DisplayHeight > 0)
+                return (d.DisplayWidth, d.DisplayHeight);
+            if (d.DeviceType == (int)UInkDeviceType.Window && d.WindowWidth > 0 && d.WindowHeight > 0)
+                return (d.WindowWidth, d.WindowHeight);
+            return null;
         }
-        var resolved = new List<(UInkCanvasRecord Rec, UInkWorkspace Ws)>();
+        var withWs = new List<(UInkCanvasRecord Rec, UInkWorkspace Ws)>();
         foreach (var rec in doc.Canvases)
         {
-            if (explicitDev && !string.Equals(rec.Canvas.DeviceGuid, firstDev, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!string.IsNullOrEmpty(rec.Canvas.DeviceGuid)) result.Notes.Add("DEV-多屏回退");
-                continue;
-            }
             UInkWorkspace? ws = wsList.FirstOrDefault(w =>
                 string.Equals(w.Guid, rec.Canvas.WorkspaceGuid, StringComparison.OrdinalIgnoreCase));
             if (ws == null)
@@ -269,24 +318,85 @@ public static class UInkTransfer
                 ws = new UInkWorkspace { Guid = rec.Canvas.WorkspaceGuid, WorkspaceType = 0 };
                 wsList.Add(ws);
             }
-            resolved.Add((rec, ws));
+            withWs.Add((rec, ws));
+        }
+        var resolved = new List<(UInkCanvasRecord Rec, UInkWorkspace Ws)>();
+        var recDevSize = new Dictionary<UInkCanvasRecord, (double W, double H)?>();
+        var pageBuckets = new Dictionary<string, List<(UInkCanvasRecord Rec, UInkWorkspace Ws)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in withWs)
+        {
+            string key = item.Ws.Guid + "|" + item.Rec.Canvas.PageGuid;
+            if (!pageBuckets.TryGetValue(key, out var bucket))
+                pageBuckets[key] = bucket = new List<(UInkCanvasRecord Rec, UInkWorkspace Ws)>();
+            bucket.Add(item);
+        }
+        foreach (var bucket in pageBuckets.Values)
+        {
+            List<(UInkCanvasRecord Rec, UInkWorkspace Ws)> keep;
+            (double W, double H)? devSize;
+            if (!explicitDev)
+            {
+                keep = bucket;
+                devSize = null;
+            }
+            else
+            {
+                keep = bucket.Where(x => string.Equals(x.Rec.Canvas.DeviceGuid, firstDev, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (keep.Count > 0) devSize = DeviceSize(firstDev);
+                else
+                {
+                    keep = bucket.Where(x => string.IsNullOrEmpty(x.Rec.Canvas.DeviceGuid) ||
+                                             !deviceSet.Contains(x.Rec.Canvas.DeviceGuid)).ToList();
+                    if (keep.Count > 0)
+                    {
+                        result.Notes.Add("CANVAS-24");
+                        devSize = null;
+                    }
+                    else
+                    {
+                        keep = new List<(UInkCanvasRecord Rec, UInkWorkspace Ws)>();
+                        devSize = null;
+                        foreach (var dg in deviceOrder)
+                        {
+                            keep = bucket.Where(x => string.Equals(x.Rec.Canvas.DeviceGuid, dg, StringComparison.OrdinalIgnoreCase)).ToList();
+                            if (keep.Count > 0)
+                            {
+                                result.Notes.Add("DEV-multi-fallback");
+                                devSize = DeviceSize(dg);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+            foreach (var x in keep)
+            {
+                resolved.Add(x);
+                recDevSize[x.Rec] = devSize;
+            }
         }
 
-        var pdfWs = wsList.FirstOrDefault(w => w.WorkspaceType == 2) ?? wsList.FirstOrDefault(w => w.WorkspaceType == 0);
-        var boardWs = wsList.FirstOrDefault(w => w.WorkspaceType == 1);
+        // R13：同类型多 Workspace 合并（PPT/屏幕批注 → PDF 页序，同页叠加；白板 → 画板槽位按序续排）
+        var pdfWsList = wsList.Where(w => w.WorkspaceType == 2).ToList();
+        if (pdfWsList.Count == 0) pdfWsList = wsList.Where(w => w.WorkspaceType == 0).ToList();
+        var boardWsList = wsList.Where(w => w.WorkspaceType == 1).ToList();
+        if (pdfWsList.Count > 1 || boardWsList.Count > 1) result.Notes.Add("ws-merge");
 
-        if (pdfWs != null)
+        bool slideIdNoted = false;
+        bool backgroundSkipped = false;
+        foreach (var pdfWs in pdfWsList)
         {
-            bool slideIdNoted = false;
             var pdfCanvases = resolved.Where(x => ReferenceEquals(x.Ws, pdfWs)).Select(x => x.Rec).ToList();
+            int target = 0;   // SAVE-14：按排序位置重新编号作为目标 PDF 页索引
             foreach (var pageGroup in GroupPages(pdfCanvases))
             {
                 var layer0 = pageGroup.OrderBy(r => r.Canvas.LayerIndex).First();
                 var cv = layer0.Canvas;
+                if (cv.Background != null) backgroundSkipped = true;   // CANVAS-8..10 回退：不绘制背景，末尾提示
                 if (cv.PageState == 1)
                 {
                     result.Notes.Add("CANVAS-11");
-                    continue;   // 保留页不放进正常页序
+                    continue;   // 保留页不放进正常页序（不占页号）
                 }
                 if (cv.PageKind == 1)
                 {
@@ -298,27 +408,46 @@ public static class UInkTransfer
                     slideIdNoted = true;
                     result.Notes.Add("slideId-fallback");
                 }
-                int pageIndex = (int)cv.PageIndex;
-                var transform = PdfPageTransform(cv, deviceSize, pageIndex, pdfPageSizes);
-                var strokes = ComposePageStrokes(pageGroup, extra, includeMedia: false, result.Notes,
+                int pageIndex = target++;
+                var transform = PdfPageTransform(cv, recDevSize.GetValueOrDefault(layer0), pageIndex, pdfPageSizes);
+                var pdfImages = new List<UInkBoardImageData>();
+                var strokes = ComposePageStrokes(pageGroup, extra, includeMedia: true, result.Notes, pdfImages,
                     transform: transform);
                 if (result.PdfPages.TryGetValue(pageIndex, out var existing))
                 {
                     foreach (Stroke s in strokes) existing.Add(s);
                 }
                 else result.PdfPages[pageIndex] = strokes;
+                if (pdfImages.Count > 0)
+                {
+                    if (result.PdfImages.TryGetValue(pageIndex, out var existingImages))
+                        existingImages.AddRange(pdfImages);
+                    else result.PdfImages[pageIndex] = pdfImages;
+                }
             }
         }
 
-        if (boardWs != null)
+        int slotBase = 0;
+        foreach (var boardWs in boardWsList)
         {
             var boardCanvases = resolved.Where(x => ReferenceEquals(x.Ws, boardWs)).Select(x => x.Rec).ToList();
             foreach (var pageGroup in GroupPages(boardCanvases))
             {
                 var layer0 = pageGroup.OrderBy(r => r.Canvas.LayerIndex).First();
                 var cv = layer0.Canvas;
-                int slot = (int)cv.PageIndex + 1;
-                if (slot < 1 || slot > 99)
+                if (cv.Background != null) backgroundSkipped = true;   // CANVAS-8..10 回退：不绘制背景，末尾提示
+                if (cv.PageState == 1)
+                {
+                    result.Notes.Add("CANVAS-11");
+                    continue;   // 保留页不进正常页序
+                }
+                if (cv.PageKind == 1)
+                {
+                    result.Notes.Add("canvas-end-screen");
+                    continue;
+                }
+                int slot = ++slotBase;   // SAVE-14 重编号 + 多白板续排
+                if (slot > 99)
                 {
                     result.Notes.Add("board-slot-range");
                     continue;
@@ -326,10 +455,59 @@ public static class UInkTransfer
                 var images = new List<UInkBoardImageData>();
                 var strokes = ComposePageStrokes(pageGroup, extra, includeMedia: true, result.Notes, images,
                     UInkViewportTransform.FromViewport(cv.Viewport));
-                result.BoardPages[slot] = new UInkBoardPageData { Slot = slot, Strokes = strokes, Images = images };
+                if (result.BoardPages.TryGetValue(slot, out var existingPage))
+                {
+                    foreach (Stroke s in strokes) existingPage.Strokes.Add(s);
+                    existingPage.Images.AddRange(images);
+                }
+                else result.BoardPages[slot] = new UInkBoardPageData { Slot = slot, Strokes = strokes, Images = images };
             }
         }
+        if (backgroundSkipped) result.Notes.Add("bg-fallback");
         return result;
+    }
+
+    /// <summary>SHAPE-11/14：图形对象层完整性校验——部件须按 partIndex 连续出现、ref 指向首部件、
+    /// id 不重复、数量与 partCount 相符；不完整的对象按独立 Shape 显示并报告警告（不拒绝整页）。</summary>
+    private static void ValidateShapeObjects(List<UInkBlock> blocks, Action<string> note)
+    {
+        string? openId = null;
+        uint expect = 0, total = 0;
+        var seenIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var b in blocks)
+        {
+            if (b is not UInkShape sh) continue;
+            var obj = sh.Object;
+            if (obj == null)
+            {
+                if (openId != null) { note("SHAPE-14"); openId = null; }
+                continue;
+            }
+            if (obj.Id != null)
+            {
+                if (openId != null) note("SHAPE-14");
+                if (!seenIds.Add(obj.Id)) note("SHAPE-14");
+                openId = obj.Id;
+                total = obj.PartCount;
+                expect = 1;
+                if (total == 0) { note("SHAPE-14"); openId = null; }
+            }
+            else if (obj.Ref != null)
+            {
+                if (openId == null || !string.Equals(obj.Ref, openId, StringComparison.OrdinalIgnoreCase) || obj.PartIndex != expect)
+                {
+                    note("SHAPE-14");
+                    openId = null;
+                }
+                else
+                {
+                    expect++;
+                    if (expect >= total) openId = null;
+                }
+            }
+            else note("SHAPE-14");
+        }
+        if (openId != null) note("SHAPE-14");
     }
 
     private static List<List<UInkCanvasRecord>> GroupPages(List<UInkCanvasRecord> canvases)
@@ -343,9 +521,10 @@ public static class UInkTransfer
                 groups[key] = list = new List<UInkCanvasRecord>();
             list.Add(rec);
         }
+        // SAVE-14：按 pageIndex 排序，相同值按最后出现的位置排序
         return groups.Values
             .OrderBy(g => g.Min(r => r.Canvas.PageIndex))
-            .ThenBy(g => g.Min(r => r.StreamOrdinal))
+            .ThenBy(g => g.Max(r => r.StreamOrdinal))
             .ToList();
     }
 
@@ -406,6 +585,7 @@ public static class UInkTransfer
             notes.Add("CLEAR-7");
             blocks = blocks.GetRange(lastClear + 1, blocks.Count - lastClear - 1);
         }
+        ValidateShapeObjects(blocks, note0 => notes.Add(note0));
 
         var strokes = new StrokeCollection();
         Action<string> note = n => { if (notes.Count < 256) notes.Add(n); };
@@ -415,6 +595,12 @@ public static class UInkTransfer
             {
                 case UInkInk ink:
                 {
+                    if (ink.InkType == (int)UInkInkType.Erase)
+                    {
+                        // Inkeys 附加级 Erase：按规范兼容导出条款把擦除烘焙进笔画，画面与 Inkeys 一致
+                        UInkConvert.ApplyEraseInk(strokes, ink, vp, note);
+                        break;
+                    }
                     var stroke = UInkConvert.InkToStroke(ink, vp, note);
                     if (stroke != null) strokes.Add(stroke);
                     break;
@@ -441,7 +627,7 @@ public static class UInkTransfer
                     string? normPath = UInkExtraArchive.NormalizeEntryPath(media.Path);
                     byte[]? bytes = null;
                     if (normPath != null && extra != null) extra.TryGetValue(normPath, out bytes);
-                    if (UInkConvert.TryMediaToBoardImage(media, bytes, out var data, note) && data != null)
+                    if (UInkConvert.TryMediaToBoardImage(media, bytes, vp, out var data, note) && data != null)
                         imagesOut?.Add(data);
                     break;
                 }

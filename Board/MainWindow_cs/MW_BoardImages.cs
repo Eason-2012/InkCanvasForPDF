@@ -35,7 +35,7 @@ namespace InkCanvasForPDF.Board
             var dlg = new OpenFileDialog
             {
                 Title = "插入媒体",
-                Filter = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff",
+                Filter = "图片文件|*.png;*.jpg;*.jpeg;*.bmp;*.gif;*.tif;*.tiff;*.svg",
                 Multiselect = false
             };
             if (dlg.ShowDialog() != true) return;
@@ -43,13 +43,22 @@ namespace InkCanvasForPDF.Board
             BitmapSource source;
             try
             {
-                var bitmap = new BitmapImage();
-                bitmap.BeginInit();
-                bitmap.CacheOption = BitmapCacheOption.OnLoad;
-                bitmap.UriSource = new Uri(dlg.FileName);
-                bitmap.EndInit();
-                bitmap.Freeze();
-                source = bitmap;
+                if (string.Equals(Path.GetExtension(dlg.FileName), ".svg", StringComparison.OrdinalIgnoreCase))
+                {
+                    // EXTRA-9 安全静态 SVG 渲染（禁脚本/外链），与 UInk 图片 Media 导入同源
+                    source = InkCanvasForPDF.Services.SvgRenderer.Render(File.ReadAllBytes(dlg.FileName), 0, 0)
+                        ?? throw new InvalidOperationException("SVG 渲染失败");
+                }
+                else
+                {
+                    var bitmap = new BitmapImage();
+                    bitmap.BeginInit();
+                    bitmap.CacheOption = BitmapCacheOption.OnLoad;
+                    bitmap.UriSource = new Uri(dlg.FileName);
+                    bitmap.EndInit();
+                    bitmap.Freeze();
+                    source = bitmap;
+                }
             }
             catch (Exception ex)
             {
