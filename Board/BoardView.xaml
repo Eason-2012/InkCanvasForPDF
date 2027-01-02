@@ -4,6 +4,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:Controls="http://schemas.microsoft.com/netfx/2009/xaml/presentation"
     xmlns:board="clr-namespace:InkCanvasForPDF.Board"
+    xmlns:local="clr-namespace:InkCanvasForPDF.Controls"
     xmlns:ikw="http://schemas.inkore.net/lib/ui/wpf"
     xmlns:sys="clr-namespace:System;assembly=mscorlib"
     xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
@@ -1235,7 +1236,7 @@
                                                 <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="停顿纠正" />
                                                 <ui:ToggleSwitch x:Name="ToggleSwitchEnablePauseInkToShape" MinWidth="0" OffContent="" OnContent="" Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
                                             </ikw:SimpleStackPanel>
-                                            <InkCanvas x:Name="BoardPreviewInkHard" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <local:PreviewInkCanvas x:Name="BoardPreviewInkHard" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1346,7 +1347,7 @@
                                                 <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="停顿纠正" />
                                                 <ui:ToggleSwitch x:Name="ToggleSwitchEnablePauseInkToShapeSoft" MinWidth="0" OffContent="" OnContent="" Toggled="ToggleSwitchEnablePauseInkToShape_Toggled" />
                                             </ikw:SimpleStackPanel>
-                                            <InkCanvas x:Name="BoardPreviewInkSoft" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <local:PreviewInkCanvas x:Name="BoardPreviewInkSoft" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1451,7 +1452,7 @@
                                     </TabItem>
                                     <TabItem Header="荧光笔">
                                         <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
-                                            <InkCanvas x:Name="BoardPreviewInkHighlighter" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <local:PreviewInkCanvas x:Name="BoardPreviewInkHighlighter" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />
@@ -1566,8 +1567,8 @@
                                     </TabItem>
                                     <TabItem Header="激光笔">
                                         <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
-                                            <!--  激光笔预览（固定 Width=336=色板 6×(48+8) 页签内容宽，防止粗笔迹把 InkCanvas DesiredSize 撑大导致弹窗被拉宽到屏幕宽；ClipToBounds 裁剪溢出）  -->
-                                            <InkCanvas x:Name="BoardPreviewInkLaser" Width="336" Height="88" Background="Transparent" ClipToBounds="True" IsHitTestVisible="False" EditingMode="None" />
+                                            <!--  激光笔预览（宽度随页签内容自适应，PreviewInkCanvas 测量忽略笔迹边界防粗笔迹撑宽弹窗；ClipToBounds 裁剪溢出）  -->
+                                            <local:PreviewInkCanvas x:Name="BoardPreviewInkLaser" Height="88" Background="Transparent" ClipToBounds="True" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />

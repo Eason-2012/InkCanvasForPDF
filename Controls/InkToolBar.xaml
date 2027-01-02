@@ -1,6 +1,7 @@
 ﻿<UserControl x:Class="InkCanvasForPDF.Controls.InkToolBar"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:InkCanvasForPDF.Controls"
              xmlns:Controls="http://schemas.microsoft.com/netfx/2009/xaml/presentation"
              xmlns:ikw="http://schemas.inkore.net/lib/ui/wpf"
              xmlns:ui="http://schemas.inkore.net/lib/ui/wpf/modern"
@@ -167,7 +168,7 @@
                                                         Toggled="InkToShapeToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
                                                 <!--  行2：墨迹预览（真实 InkCanvas，双波笔迹，禁命中测试）  -->
-                                                <InkCanvas x:Name="PreviewInkHard" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <local:PreviewInkCanvas x:Name="PreviewInkHard" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <!--  行3：粗细（5 档点靠右 + 滑块 + 数值）  -->
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
@@ -293,7 +294,7 @@
                                                         MinWidth="0" OffContent="" OnContent=""
                                                         Toggled="InkToShapeToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
-                                                <InkCanvas x:Name="PreviewInkSoft" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <local:PreviewInkCanvas x:Name="PreviewInkSoft" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -413,7 +414,7 @@
                                                         MinWidth="0" OffContent="" OnContent=""
                                                         Toggled="MultiFingerToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
-                                                <InkCanvas x:Name="PreviewInkHighlighter" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <local:PreviewInkCanvas x:Name="PreviewInkHighlighter" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -556,8 +557,8 @@
                                                         MinWidth="0" OffContent="" OnContent=""
                                                         Toggled="MultiFingerToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
-                                                <!--  行2：墨迹预览（固定 Width=336=色板 6×(48+8) 页签内容宽，防止粗笔迹把 InkCanvas DesiredSize 撑大导致弹窗被拉宽到屏幕宽；ClipToBounds 裁剪溢出）  -->
-                                                <InkCanvas x:Name="PreviewInkLaser" Width="336" Height="88" Background="Transparent" ClipToBounds="True" IsHitTestVisible="False" EditingMode="None" />
+                                                <!--  行2：墨迹预览（宽度随页签内容自适应，PreviewInkCanvas 测量忽略笔迹边界防粗笔迹撑宽弹窗；ClipToBounds 裁剪溢出）  -->
+                                                <local:PreviewInkCanvas x:Name="PreviewInkLaser" Height="88" Background="Transparent" ClipToBounds="True" IsHitTestVisible="False" EditingMode="None" />
                                                 <!--  行3：粗细（5 档点靠右 + 滑块 + 数值）  -->
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
