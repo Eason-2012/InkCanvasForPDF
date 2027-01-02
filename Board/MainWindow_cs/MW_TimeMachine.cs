@@ -231,14 +231,9 @@ namespace InkCanvasForPDF.Board
             }
             else if (item.CommitType == TimeMachineHistoryType.Laser)
             {
-                // 激光笔迹：撤销=移除仍可见的激光层（已淡出无操作），重做=重新显示并重新走 1s+1s 淡出
+                // 激光笔迹：撤销/重做切换可见性（可见→立即移除；已淡出→重新显示并重新走 1s+1s 淡出）
                 if (item.Laser != null)
-                {
-                    if (item.StrokeHasBeenCleared)
-                        inkCanvas.Controller.RemoveLaserStroke(item.Laser.LaserId);
-                    else
-                        inkCanvas.Controller.ShowLaserStroke(item.Laser);
-                }
+                    inkCanvas.Controller.ToggleLaserStroke(item.Laser);
             }
             _currentCommitType = CommitReason.UserInput;
             if (imagesTouched) MarkBoardImagesDirty();   // 图片历史回放后同步持久化（含 InkChanged）

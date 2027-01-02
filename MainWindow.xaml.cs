@@ -358,10 +358,7 @@ public partial class MainWindow : Window
                     }
                     if (laserCanvas == null)
                         return;   // 页未加载（虚拟化）：无可见激光，跳过
-                    if (item.StrokeHasBeenCleared)
-                        laserCanvas.Controller.RemoveLaserStroke(item.Laser.LaserId);
-                    else
-                        laserCanvas.Controller.ShowLaserStroke(item.Laser);
+                    laserCanvas.Controller.ToggleLaserStroke(item.Laser);   // 撤销/重做切换可见性：可见→移除，已淡出→重新显示并重新淡出
                 }
             }
             finally

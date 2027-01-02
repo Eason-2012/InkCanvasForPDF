@@ -1329,28 +1329,23 @@ public sealed class TimePressureController
         Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
     }
 
-    /// <summary>移除指定激光笔迹的可见层（撤销用；已淡出则无操作）。</summary>
-    public void RemoveLaserStroke(long laserId)
-    {
-        _overlay.RunOnRender(() =>
-        {
-            if (!_laserLayers.Remove(laserId))
-                return;
-            _overlay.RemoveLaserLayer(laserId);
-            Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
-            if (_renderSessions.Count == 0 && _laserLayers.Count == 0)
-                StopFrameClock();
-        });
-    }
-
-    /// <summary>重新显示一条激光笔迹（重做用）：重建层、整条绘制并重新开始 1s 等待 + 1s 淡出。</summary>
-    public void ShowLaserStroke(LaserStrokeSnapshot snapshot)
+    /// <summary>撤销/重做切换一条激光笔迹的可见性：可见（等待/淡出中）→立即移除；
+    /// 已淡出（不可见）→重新显示并重新开始 1s 等待 + 1s 淡出。</summary>
+    public void ToggleLaserStroke(LaserStrokeSnapshot snapshot)
     {
         if (snapshot == null || snapshot.Points.Count == 0)
             return;
-        _overlay.SetDisplayVisible(true);
+        _overlay.SetDisplayVisible(true);   // 叠加层可能被普通湿墨收笔隐藏
         _overlay.RunOnRender(() =>
         {
+            if (_laserLayers.Remove(snapshot.LaserId))
+            {
+                _overlay.RemoveLaserLayer(snapshot.LaserId);
+                Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
+                if (_renderSessions.Count == 0 && _laserLayers.Count == 0)
+                    StopFrameClock();
+                return;
+            }
             var layer = _overlay.AddLaserLayer(snapshot.LaserId);
             if (layer == null)
                 return;
@@ -1718,7 +1713,7 @@ public sealed class TimePressureController
         DrawLaserPath(dc, snapshot.Points, wet, config);
     }
 
-    /// <summary>激光笔迹路径绘制：先画笔色阴影（加深 + 半透明 + 右下偏移），再画主笔迹（所选笔色不透明）。
+    /// <summary>激光笔迹路径绘制：先画居中光晕（同笔色半透明、宽度随主笔迹粗细放大），再画主笔迹（所选笔色不透明）。
     /// 单点（点击）画圆点；恒定宽度、圆头圆角、无笔锋。</summary>
     private void DrawLaserPath(DrawingContext dc, StylusPointCollection points, DrawingAttributes wet, WetRenderConfig? config)
     {
@@ -1733,32 +1728,29 @@ public sealed class TimePressureController
         mainDa.StylusTipTransform = Matrix.Identity;
         mainDa.FitToCurve = false;
 
-        var shadowDa = mainDa.Clone();
-        shadowDa.Color = Color.FromArgb(90,
-            (byte)Math.Round(color.R * 0.55),
-            (byte)Math.Round(color.G * 0.55),
-            (byte)Math.Round(color.B * 0.55));
-
         double scale = Math.Max(0.01, config?.DisplayScale ?? DisplayScale);
-        double dx = 1.5 / scale;
-        double dy = 2.5 / scale;
+        // 光晕：同笔色半透明，屏幕宽度 = 主笔宽×1.8 + 2（随粗细等比变大），居中画在主笔迹下方
+        var glowDa = mainDa.Clone();
+        glowDa.Color = Color.FromArgb(85, color.R, color.G, color.B);
+        double glowWidth = mainDa.Width * 1.8 + 2.0 / scale;
+        glowDa.Width = glowWidth;
+        glowDa.Height = glowWidth;
 
         if (points.Count == 1)
         {
             var p = points[0];
+            double gr = Math.Max(0.5, glowWidth / 2.0);
             double r = Math.Max(0.5, mainDa.Width / 2.0);
-            var shadowBrush = new SolidColorBrush(shadowDa.Color);
+            var glowBrush = new SolidColorBrush(glowDa.Color);
             var mainBrush = new SolidColorBrush(mainDa.Color);
-            shadowBrush.Freeze();
+            glowBrush.Freeze();
             mainBrush.Freeze();
-            dc.DrawEllipse(shadowBrush, null, new Point(p.X + dx, p.Y + dy), r, r);
+            dc.DrawEllipse(glowBrush, null, new Point(p.X, p.Y), gr, gr);
             dc.DrawEllipse(mainBrush, null, new Point(p.X, p.Y), r, r);
             return;
         }
 
-        dc.PushTransform(new TranslateTransform(dx, dy));
-        new Stroke(points, shadowDa).Draw(dc);
-        dc.Pop();
+        new Stroke(points, glowDa).Draw(dc);
         new Stroke(points, mainDa).Draw(dc);
     }
 

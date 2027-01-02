@@ -281,130 +281,6 @@
                                                 </Controls:UniformGrid>
                                             </ikw:SimpleStackPanel>
                                         </TabItem>
-                                        <TabItem Header="激光笔">
-                                            <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
-                                                <!--  行1：多指书写（激光笔无图形纠正，不显示抬笔纠正）  -->
-                                                <ikw:SimpleStackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="4">
-                                                    <TextBlock FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="多指书写" />
-                                                    <ui:ToggleSwitch x:Name="ToggleSwitchMultiFingerLaser"
-                                                        MinWidth="0" OffContent="" OnContent=""
-                                                        Toggled="MultiFingerToggle_Toggled" />
-                                                </ikw:SimpleStackPanel>
-                                                <!--  行2：墨迹预览  -->
-                                                <InkCanvas x:Name="PreviewInkLaser" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
-                                                <!--  行3：粗细（5 档点靠右 + 滑块 + 数值）  -->
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition Width="Auto" />
-                                                        <ColumnDefinition />
-                                                    </Grid.ColumnDefinitions>
-                                                    <TextBlock FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="粗细" />
-                                                    <ikw:SimpleStackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="2">
-                                                        <Border x:Name="WidthDot3Laser" Tag="3" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
-                                                            <Ellipse Width="4" Height="4" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
-                                                        </Border>
-                                                        <Border x:Name="WidthDot7Laser" Tag="7" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
-                                                            <Ellipse Width="7" Height="7" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
-                                                        </Border>
-                                                        <Border x:Name="WidthDot10Laser" Tag="10" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
-                                                            <Ellipse Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
-                                                        </Border>
-                                                        <Border x:Name="WidthDot15Laser" Tag="15" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
-                                                            <Ellipse Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
-                                                        </Border>
-                                                        <Border x:Name="WidthDot25Laser" Tag="25" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
-                                                            <Ellipse Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
-                                                        </Border>
-                                                    </ikw:SimpleStackPanel>
-                                                </Grid>
-                                                <Grid>
-                                                    <Grid.ColumnDefinitions>
-                                                        <ColumnDefinition />
-                                                        <ColumnDefinition Width="Auto" />
-                                                    </Grid.ColumnDefinitions>
-                                                    <Slider x:Name="InkWidthSliderLaser"
-                                                        IsMoveToPointEnabled="True"
-                                                        IsSnapToTickEnabled="True"
-                                                        Maximum="30"
-                                                        Minimum="1"
-                                                        TickFrequency="1"
-                                                        TickPlacement="None"
-                                                        ValueChanged="InkWidthSlider_ValueChanged"
-                                                        Value="5"
-                                                        VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource FloatBarForeground}" Text="{Binding Value, ElementName=InkWidthSliderLaser, Mode=OneWay}" />
-                                                </Grid>
-                                                <!--  行4：11 固定色 + 光谱自定义（2×6）  -->
-                                                <Controls:UniformGrid Rows="2" Columns="6" HorizontalAlignment="Center">
-                                                    <Border x:Name="BorderPenColorBlackLaser" Width="48" Height="48" Margin="4" Background="#000000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorBlack_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorBlackLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorWhiteLaser" Width="48" Height="48" Margin="4" Background="#FFFFFF" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorWhite_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorWhiteLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorPinkLaser" Width="48" Height="48" Margin="4" Background="#FA61AE" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorPink_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorPinkLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorRedLaser" Width="48" Height="48" Margin="4" Background="#FF1000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorRed_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorRedLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorOrangeLaser" Width="48" Height="48" Margin="4" Background="#F97316" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorOrange_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorOrangeLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorYellowLaser" Width="48" Height="48" Margin="4" Background="#FFC510" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorYellow_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorYellowLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorLightGreenLaser" Width="48" Height="48" Margin="4" Background="#00D707" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorLightGreen_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorLightGreenLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorGreenLaser" Width="48" Height="48" Margin="4" Background="#007B04" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorGreen_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorGreenLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorBlueLaser" Width="48" Height="48" Margin="4" Background="#15A7D4" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorBlue_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorBlueLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorDeepBlueLaser" Width="48" Height="48" Margin="4" Background="#004EA7" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorDeepBlue_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorDeepBlueLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorPurpleLaser" Width="48" Height="48" Margin="4" Background="#A2208F" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorPurple_Click">
-                                                        <Viewbox x:Name="ViewboxBtnColorPurpleLaserContent" Margin="8" Visibility="Collapsed">
-                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                        </Viewbox>
-                                                    </Border>
-                                                    <Border x:Name="BorderPenColorCustomLaser" Width="48" Height="48" Margin="4" CornerRadius="100" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" MouseUp="PenColorCustom_MouseUp">
-                                                        <Border.Background>
-                                                            <SolidColorBrush Color="#808080" />
-                                                        </Border.Background>
-                                                        <Grid>
-                                                            <Border x:Name="BorderPenColorCustomCenterLaser" Width="36" Height="36" CornerRadius="100" Visibility="Collapsed" Background="#C72EC7" />
-                                                            <Viewbox x:Name="ViewboxBtnColorCustomLaserContent" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
-                                                                <Image Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
-                                                            </Viewbox>
-                                                        </Grid>
-                                                    </Border>
-                                                </Controls:UniformGrid>
-                                            </ikw:SimpleStackPanel>
-                                        </TabItem>
                                         <TabItem Header="软笔">
                                             <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
                                                 <ikw:SimpleStackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="4">
@@ -664,6 +540,130 @@
                                                         <Grid>
                                                             <Border x:Name="BorderPenColorCustomCenterHighlighter" Width="36" Height="36" CornerRadius="100" Visibility="Collapsed" Background="#C72EC7" />
                                                             <Viewbox x:Name="ViewboxBtnColorCustomHighlighterContent" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                                                                <Image Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                            </Viewbox>
+                                                        </Grid>
+                                                    </Border>
+                                                </Controls:UniformGrid>
+                                            </ikw:SimpleStackPanel>
+                                        </TabItem>
+                                        <TabItem Header="激光笔">
+                                            <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
+                                                <!--  行1：多指书写（激光笔无图形纠正，不显示抬笔纠正）  -->
+                                                <ikw:SimpleStackPanel HorizontalAlignment="Center" Orientation="Horizontal" Spacing="4">
+                                                    <TextBlock FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="多指书写" />
+                                                    <ui:ToggleSwitch x:Name="ToggleSwitchMultiFingerLaser"
+                                                        MinWidth="0" OffContent="" OnContent=""
+                                                        Toggled="MultiFingerToggle_Toggled" />
+                                                </ikw:SimpleStackPanel>
+                                                <!--  行2：墨迹预览  -->
+                                                <InkCanvas x:Name="PreviewInkLaser" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <!--  行3：粗细（5 档点靠右 + 滑块 + 数值）  -->
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock FontSize="16" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="粗细" />
+                                                    <ikw:SimpleStackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal" Spacing="2">
+                                                        <Border x:Name="WidthDot3Laser" Tag="3" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
+                                                            <Ellipse Width="4" Height="4" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                        </Border>
+                                                        <Border x:Name="WidthDot7Laser" Tag="7" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
+                                                            <Ellipse Width="7" Height="7" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                        </Border>
+                                                        <Border x:Name="WidthDot10Laser" Tag="10" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
+                                                            <Ellipse Width="10" Height="10" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                        </Border>
+                                                        <Border x:Name="WidthDot15Laser" Tag="15" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
+                                                            <Ellipse Width="13" Height="13" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                        </Border>
+                                                        <Border x:Name="WidthDot25Laser" Tag="25" Width="26" Height="26" CornerRadius="100" BorderThickness="2" BorderBrush="Transparent" Background="Transparent" MouseUp="InkWidthDot_MouseUp">
+                                                            <Ellipse Width="18" Height="18" HorizontalAlignment="Center" VerticalAlignment="Center" Fill="{DynamicResource FloatBarForeground}" />
+                                                        </Border>
+                                                    </ikw:SimpleStackPanel>
+                                                </Grid>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Slider x:Name="InkWidthSliderLaser"
+                                                        IsMoveToPointEnabled="True"
+                                                        IsSnapToTickEnabled="True"
+                                                        Maximum="30"
+                                                        Minimum="1"
+                                                        TickFrequency="1"
+                                                        TickPlacement="None"
+                                                        ValueChanged="InkWidthSlider_ValueChanged"
+                                                        Value="5"
+                                                        VerticalAlignment="Center" />
+                                                    <TextBlock Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource FloatBarForeground}" Text="{Binding Value, ElementName=InkWidthSliderLaser, Mode=OneWay}" />
+                                                </Grid>
+                                                <!--  行4：11 固定色 + 光谱自定义（2×6）  -->
+                                                <Controls:UniformGrid Rows="2" Columns="6" HorizontalAlignment="Center">
+                                                    <Border x:Name="BorderPenColorBlackLaser" Width="48" Height="48" Margin="4" Background="#000000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorBlack_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorBlackLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorWhiteLaser" Width="48" Height="48" Margin="4" Background="#FFFFFF" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorWhite_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorWhiteLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorPinkLaser" Width="48" Height="48" Margin="4" Background="#FA61AE" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorPink_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorPinkLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorRedLaser" Width="48" Height="48" Margin="4" Background="#FF1000" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorRed_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorRedLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorOrangeLaser" Width="48" Height="48" Margin="4" Background="#F97316" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorOrange_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorOrangeLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorYellowLaser" Width="48" Height="48" Margin="4" Background="#FFC510" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorYellow_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorYellowLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorLightGreenLaser" Width="48" Height="48" Margin="4" Background="#00D707" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorLightGreen_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorLightGreenLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-black.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorGreenLaser" Width="48" Height="48" Margin="4" Background="#007B04" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorGreen_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorGreenLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorBlueLaser" Width="48" Height="48" Margin="4" Background="#15A7D4" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorBlue_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorBlueLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorDeepBlueLaser" Width="48" Height="48" Margin="4" Background="#004EA7" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorDeepBlue_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorDeepBlueLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorPurpleLaser" Width="48" Height="48" Margin="4" Background="#A2208F" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" CornerRadius="8" MouseUp="BtnColorPurple_Click">
+                                                        <Viewbox x:Name="ViewboxBtnColorPurpleLaserContent" Margin="8" Visibility="Collapsed">
+                                                            <Image Width="24" Height="24" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
+                                                        </Viewbox>
+                                                    </Border>
+                                                    <Border x:Name="BorderPenColorCustomLaser" Width="48" Height="48" Margin="4" CornerRadius="100" BorderBrush="{DynamicResource FloatBarBorderBrush}" BorderThickness="0.75" MouseUp="PenColorCustom_MouseUp">
+                                                        <Border.Background>
+                                                            <SolidColorBrush Color="#808080" />
+                                                        </Border.Background>
+                                                        <Grid>
+                                                            <Border x:Name="BorderPenColorCustomCenterLaser" Width="36" Height="36" CornerRadius="100" Visibility="Collapsed" Background="#C72EC7" />
+                                                            <Viewbox x:Name="ViewboxBtnColorCustomLaserContent" Width="22" Height="22" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
                                                                 <Image Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" Source="/Resources/Icons-png/checked-white.png" />
                                                             </Viewbox>
                                                         </Grid>

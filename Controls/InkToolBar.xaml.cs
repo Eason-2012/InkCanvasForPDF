@@ -1229,11 +1229,12 @@ public void ApplyFloatBarText(bool show)
         };
         if (PivotInk.SelectedIndex == 3)
         {
-            // 激光笔预览：先叠一条笔色阴影（加深 + 半透明 + 右下偏移），再画主笔迹
+            // 激光笔预览：先叠一条居中光晕（同笔色半透明、宽度随粗细放大），再画主笔迹
             var sc = vm.InkTool.CurrentInkColor;
-            var shadowDa = da.Clone();
-            shadowDa.Color = Color.FromArgb(90, (byte)Math.Round(sc.R * 0.55), (byte)Math.Round(sc.G * 0.55), (byte)Math.Round(sc.B * 0.55));
-            UpdatePreviewCanvas(canvas, wave, shadowDa, 1.5, 2.5);
+            var glowDa = da.Clone();
+            glowDa.Color = Color.FromArgb(85, sc.R, sc.G, sc.B);
+            glowDa.Width = glowDa.Height = da.Width * 1.8 + 2;
+            UpdatePreviewCanvas(canvas, wave, glowDa);
         }
         UpdatePreviewCanvas(canvas, wave, da);
     }
@@ -1314,7 +1315,7 @@ public void ApplyFloatBarText(bool show)
     }
 
     /// <summary>把波形点按画布实际尺寸缩放（四周留 18px 内边距，供粗笔尖完整显示）。</summary>
-    private static void UpdatePreviewCanvas(InkCanvas canvas, Point[] wave, DrawingAttributes da, double offsetX = 0, double offsetY = 0)
+    private static void UpdatePreviewCanvas(InkCanvas canvas, Point[] wave, DrawingAttributes da)
     {
         double w = canvas.ActualWidth > 1 ? canvas.ActualWidth : 280;
         double h = canvas.ActualHeight > 1 ? canvas.ActualHeight : 88;
@@ -1324,7 +1325,7 @@ public void ApplyFloatBarText(bool show)
         double sy = (h - yPad * 2) / 60.0;
         var points = new StylusPointCollection();
         foreach (var p in wave)
-            points.Add(new StylusPoint(xPad + (p.X - 10) * sx + offsetX, yPad + p.Y * sy + offsetY));
+            points.Add(new StylusPoint(xPad + (p.X - 10) * sx, yPad + p.Y * sy));
         canvas.Strokes.Add(new Stroke(points, da));
     }
 
