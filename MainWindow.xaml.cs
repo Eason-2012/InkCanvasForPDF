@@ -2740,6 +2740,9 @@ public partial class MainWindow : Window
         if (IsMultiFingerManualEraser && !_inkGestureSuppressed
             && e.ChangedButton == MouseButton.Left && e.StylusDevice == null)
         {
+            HideEraserVisual();   // 隐藏悬停单视觉并清指针来源：按下期间由多设备引擎的独立视觉显示
+            _eraserVisualPointerKind = EraserPointerKind.None;
+            _eraserVisualTouchId = null;
             StartMultiEraserDevice(MouseMultiEraserDeviceId, inkCanvas, e.GetPosition(inkCanvas), isPalm: false);
             if (_multiEraserDevices.ContainsKey(MouseMultiEraserDeviceId))
                 inkCanvas.CaptureMouse();
@@ -2956,12 +2959,18 @@ public partial class MainWindow : Window
         if (sender is not InkCanvas inkCanvas || inkCanvas.DataContext is not PageModel)
             return;
 
-        // 多指书写 + 橡皮：鼠标擦除会话抬手结束（释放鼠标捕获）
+        // 多指书写 + 橡皮：鼠标擦除会话抬手结束（释放鼠标捕获；仍悬停则恢复基础粗细悬停视觉）
         if (_multiEraserDevices.TryGetValue(MouseMultiEraserDeviceId, out var mouseDev)
             && ReferenceEquals(mouseDev.Canvas, inkCanvas) && e.StylusDevice == null)
         {
             EndMultiEraserDevice(MouseMultiEraserDeviceId);
             try { if (inkCanvas.IsMouseCaptured) inkCanvas.ReleaseMouseCapture(); } catch { }
+            if (IsEraserVisualActive)
+            {
+                _eraserVisualPointerKind = EraserPointerKind.Mouse;
+                _eraserVisualTouchId = null;
+                ShowEraserVisual(inkCanvas, e.GetPosition(inkCanvas));
+            }
         }
 
         // 智能擦鼠标会话抬手：结束会话并释放鼠标捕获（触控/笔提升的 MouseUp 不结束对应会话）
@@ -2996,8 +3005,16 @@ public partial class MainWindow : Window
     /// 智能擦笔会话同时在此结束并释放手写笔捕获。</summary>
     private void PageCanvas_StylusUp(object? sender, StylusEventArgs e)
     {
-        if (e.StylusDevice != null)
+        if (e.StylusDevice != null && _multiEraserDevices.ContainsKey(e.StylusDevice.Id))
+        {
             EndMultiEraserDevice(e.StylusDevice.Id);   // 多指书写 + 橡皮：手写笔擦除设备抬手
+            if (sender is InkCanvas multiCanvas && IsEraserVisualActive)
+            {
+                _eraserVisualPointerKind = EraserPointerKind.Pen;
+                _eraserVisualTouchId = null;
+                ShowEraserVisual(multiCanvas, e.GetPosition(multiCanvas));   // 抬笔后仍悬停：恢复基础粗细悬停视觉
+            }
+        }
         if (sender is InkCanvas canvas && _smartEraserSession != null && !_smartEraserPointerIsTouch
             && ReferenceEquals(_smartEraserCanvas, canvas))
         {
@@ -3023,6 +3040,9 @@ public partial class MainWindow : Window
             if (IsMultiFingerManualEraser && !_inkGestureSuppressed)
             {
                 // 多指书写 + 橡皮：手写笔作为多设备手动擦除引擎的一个设备
+                HideEraserVisual();   // 隐藏悬停单视觉并清指针来源：按下期间由多设备引擎的独立视觉显示
+                _eraserVisualPointerKind = EraserPointerKind.None;
+                _eraserVisualTouchId = null;
                 if (!_multiEraserDevices.ContainsKey(e.StylusDevice.Id))
                 {
                     StartMultiEraserDevice(e.StylusDevice.Id, canvas, e.GetPosition(canvas), isPalm: false);

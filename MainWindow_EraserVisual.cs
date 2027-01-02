@@ -40,13 +40,12 @@ public partial class MainWindow
     private StylusEventHandler? _pageEraserVisualStylusInAirHandler;
     private StylusEventHandler? _pageEraserVisualStylusOutOfRangeHandler;
 
-    /// <summary>面积擦(1)/智能擦(0)工具下显示 Canvas 视觉；墨迹擦(2)、手掌擦除、多指手动橡皮、手势抑制不显示。</summary>
+    /// <summary>面积擦(1)/智能擦(0)工具下显示 Canvas 视觉（含多指书写 + 橡皮的鼠标悬停）；墨迹擦(2)、手掌擦除、手势抑制不显示。</summary>
     private bool IsEraserVisualActive =>
         _viewModel.InkTool.ActiveTool == InkToolMode.Eraser
         && _viewModel.InkTool.ShapeDrawMode == 0
         && _viewModel.InkTool.EraserMode != 2
         && _palmEraseCanvases.Count == 0
-        && !IsMultiFingerManualEraser
         && !_inkGestureSuppressed;
 
     private void InitEraserVisualHandlers()

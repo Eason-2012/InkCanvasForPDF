@@ -266,6 +266,9 @@ public partial class MainWindow
         {
             if (IsPalmTouch(e))
                 return;   // 手掌走手掌手动面积擦路径
+            HideEraserVisual();   // 隐藏悬停单视觉并清指针来源：按下期间由多设备引擎的独立视觉显示
+            _eraserVisualPointerKind = EraserPointerKind.None;
+            _eraserVisualTouchId = null;
             if (!_multiEraserDevices.ContainsKey(e.TouchDevice.Id))
                 StartMultiEraserDevice(e.TouchDevice.Id, canvas, e.GetTouchPoint(canvas).Position, isPalm: false);
             return;

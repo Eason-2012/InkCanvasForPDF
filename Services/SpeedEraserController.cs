@@ -4,11 +4,10 @@ using System.Collections.Generic;
 namespace InkCanvasForPDF.Services;
 
 /// <summary>智能擦速度橡皮控制器（纯逻辑，不依赖 WPF 控件）：按屏幕 DIP 移动速度输出橡皮直径（DIP）。
-/// 规则：慢速→最小（0.5×基础）、中速→标准（基础）、快速清扫→最大（最多 10/3×且封顶 160 DIP）；
+/// 规则：慢速→最小（0.5×基础）、中速→标准（基础）、快速清扫→最大（3×基础粗细）；
 /// 增粗需持续高速证据，缩小需保持/确认，滑块灵敏度只增益超过分界速度的清扫段。</summary>
 public sealed class SpeedEraserController
 {
-    public const double MaxDiameterCapDip = 160.0;
     public const double HistoryWindowSeconds = 0.080;
     public const double FineWindowSeconds = 0.140;
     public const double FineHoldSpeed = 20.0;
@@ -99,7 +98,7 @@ public sealed class SpeedEraserController
         _baseDip = baseDip;
         _standardDip = baseDip;
         _minDip = baseDip * 0.5;
-        _maxDip = Math.Max(_standardDip, Math.Min(_standardDip * (10.0 / 3.0), MaxDiameterCapDip));
+        _maxDip = Math.Max(_standardDip, _standardDip * 3.0);   // 上限 = 3×基础粗细（不设固定 DIP 封顶，避免基础粗细拉大后倍率被截断）
         _logMin = Math.Log(_minDip);
         _logStandard = Math.Log(_standardDip);
         _logMax = Math.Log(_maxDip);

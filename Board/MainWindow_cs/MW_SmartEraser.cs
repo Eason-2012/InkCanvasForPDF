@@ -44,12 +44,11 @@ namespace InkCanvasForPDF.Board
                && Settings.Canvas.EraserModeSetting == 0
                && !IsMultiTouchManualEraser;   // 多触摸 + 橡皮由多设备手动引擎接管
 
-        /// <summary>面积擦(1)/智能擦(0)显示画布视觉；墨迹擦(2)、手掌擦除、多指手动橡皮、双指手势守卫不显示。</summary>
+        /// <summary>面积擦(1)/智能擦(0)显示画布视觉（含多触摸 + 橡皮的鼠标悬停）；墨迹擦(2)、手掌擦除、双指手势守卫不显示。</summary>
         private bool IsEraserVisualActive
             => forceEraser && drawingShapeMode == 0 && isLoaded
                && Settings.Canvas.EraserModeSetting != 2
                && _palmEraseWidth <= 0
-               && !IsMultiTouchManualEraser
                && !_eraseGestureBatchGuard;
 
         private void InitSmartEraserInput()
@@ -364,6 +363,10 @@ namespace InkCanvasForPDF.Board
             // 多触摸 + 橡皮：鼠标设备手动擦除会话（可与手掌擦并存，放在 _palmEraseWidth 检查之前）
             if (IsMultiTouchManualEraser)
             {
+                // 隐藏悬停单视觉并清指针来源：按下期间由多设备引擎的独立视觉显示
+                HideEraserVisual();
+                _eraserPointerKind = BoardEraserPointerKind.None;
+                _eraserVisualTouchId = null;
                 if (!_multiEraserDevices.ContainsKey(BoardMouseMultiEraserDeviceId))
                 {
                     StartMultiEraserDevice(BoardMouseMultiEraserDeviceId, e.GetPosition(inkCanvas), false);
@@ -431,6 +434,11 @@ namespace InkCanvasForPDF.Board
             {
                 EndMultiEraserDevice(BoardMouseMultiEraserDeviceId);
                 try { if (inkCanvas.IsMouseCaptured) inkCanvas.ReleaseMouseCapture(); } catch { }
+                if (IsEraserVisualActive)
+                {
+                    _eraserPointerKind = BoardEraserPointerKind.Mouse;
+                    ShowEraserVisual(e.GetPosition(inkCanvas));   // 松开后仍悬停：恢复基础粗细悬停视觉
+                }
                 return;
             }
             if (_smartEraserSession == null || _smartEraserPointerIsTouch)
@@ -460,6 +468,9 @@ namespace InkCanvasForPDF.Board
             // 多触摸 + 橡皮：手写笔设备的手动擦除会话（放在 _palmEraseWidth 检查之前，可与手掌擦并存）
             if (IsMultiTouchManualEraser)
             {
+                HideEraserVisual();
+                _eraserPointerKind = BoardEraserPointerKind.None;
+                _eraserVisualTouchId = null;
                 if (!_multiEraserDevices.ContainsKey(sd.Id))
                 {
                     StartMultiEraserDevice(sd.Id, pt, false);
@@ -530,6 +541,11 @@ namespace InkCanvasForPDF.Board
             {
                 EndMultiEraserDevice(sd.Id);
                 try { if (inkCanvas.IsStylusCaptured) inkCanvas.ReleaseStylusCapture(); } catch { }
+                if (IsEraserVisualActive)
+                {
+                    _eraserPointerKind = BoardEraserPointerKind.Pen;
+                    ShowEraserVisual(e.GetPosition(inkCanvas));   // 抬笔后若仍在悬停范围：恢复基础粗细悬停视觉
+                }
                 return;
             }
             if (_palmEraseWidth > 0 || _smartEraserSession == null || _smartEraserPointerIsTouch)
@@ -577,6 +593,9 @@ namespace InkCanvasForPDF.Board
             {
                 if (IsPalmTouchBoard(e))
                     return;   // 手掌走手掌手动面积擦路径
+                HideEraserVisual();
+                _eraserPointerKind = BoardEraserPointerKind.None;
+                _eraserVisualTouchId = null;
                 if (!_multiEraserDevices.ContainsKey(e.TouchDevice.Id))
                     StartMultiEraserDevice(e.TouchDevice.Id, pt, false);
                 return;
