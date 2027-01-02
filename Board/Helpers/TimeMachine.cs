@@ -159,12 +159,13 @@ namespace InkCanvasForPDF.Board.Helpers
             NotifyUndoRedoState();
         }
 
-        /// <summary>激光笔迹抬手入栈：初始 StrokeHasBeenCleared=false（显示中）→ 撤销移除可见激光/重做重新显示。</summary>
-        public void CommitLaserStrokeHistory(LaserStrokeSnapshot snapshot, StrokeCollection? targetStrokes = null)
+        /// <summary>激光笔迹淡出消失时入栈（同一批一起消失的多笔合并为一条）：初始 StrokeHasBeenCleared=true（已消失）
+        /// → 撤销=重新显示这一组（重新 1s+1s 淡出）、重做=立即移除。</summary>
+        public void CommitLaserStrokesVanishedHistory(List<LaserStrokeSnapshot> snapshots, StrokeCollection? targetStrokes = null)
         {
-            if (snapshot == null) return;
+            if (snapshots == null || snapshots.Count == 0) return;
             TrimRedo();
-            _currentStrokeHistory.Add(new TimeMachineHistory(snapshot, targetStrokes));
+            _currentStrokeHistory.Add(new TimeMachineHistory(snapshots, targetStrokes));
             _currentIndex = _currentStrokeHistory.Count - 1;
             NotifyUndoRedoState();
         }
@@ -320,15 +321,15 @@ namespace InkCanvasForPDF.Board.Helpers
         //这里说一下 Tuple 的 Value1 是初始值 ; Value 2 是改变值
         public Dictionary<Stroke, Tuple<StylusPointCollection, StylusPointCollection>> StylusPointDictionary;
         public Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>> DrawingAttributes;
-        /// <summary>激光笔迹快照（CommitType=Laser 使用；无干墨、不进持久化）。</summary>
-        public LaserStrokeSnapshot? Laser;
-        // Laser（激光笔迹）：无干墨，仅快照 + 可选目标笔画集合
-        public TimeMachineHistory(LaserStrokeSnapshot snapshot, StrokeCollection? targetStrokes)
+        /// <summary>激光笔迹快照组（CommitType=Laser 使用；同一批淡出消失的多笔合并一条；无干墨、不进持久化）。</summary>
+        public List<LaserStrokeSnapshot>? LaserStrokes;
+        // Laser（激光笔迹消失批次）：无干墨，仅快照组 + 可选目标笔画集合；初始 StrokeHasBeenCleared=true（已消失）
+        public TimeMachineHistory(List<LaserStrokeSnapshot> snapshots, StrokeCollection? targetStrokes)
         {
             CommitType = TimeMachineHistoryType.Laser;
-            StrokeHasBeenCleared = false;
+            StrokeHasBeenCleared = true;
             CurrentStroke = new StrokeCollection();
-            Laser = snapshot;
+            LaserStrokes = snapshots;
             TargetStrokes = targetStrokes;
         }
         // UserInput

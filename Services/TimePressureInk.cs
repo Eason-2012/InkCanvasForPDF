@@ -493,6 +493,8 @@ public sealed class TimePressureController
     {
         public long LaserId;
         public TimePressureOverlay.SessionLayer Layer = null!;
+        public LaserStrokeSnapshot? Snapshot;   // 淡出消失时入撤销栈的快照
+        public bool NoCommit;                   // 撤销/重做回放恢复的层：消失时不再重复入撤销栈
     }
     private readonly Dictionary<long, LaserLayerState> _laserLayers = new();
     private long _laserLastActivityMs;
@@ -649,8 +651,8 @@ public sealed class TimePressureController
 
     public bool LaserArmed => _laserArmed;
 
-    /// <summary>激光笔迹抬手定格事件（UI 线程）：快照 + 设备 id，宿主据此写入撤销历史。</summary>
-    public event Action<LaserStrokeSnapshot, int>? LaserStrokeReady;
+    /// <summary>激光笔迹整批淡出消失事件（UI 线程）：本次一起消失的多笔快照合并为一组，宿主据此写入一条撤销历史。</summary>
+    public event Action<List<LaserStrokeSnapshot>>? LaserStrokesVanished;
 
     /// <summary>激光笔武装：叠加层绘制激光视觉、不提交干墨；失去武装时中止在绘并清除全部激光层。</summary>
     public void SetLaserArmed(bool armed)
@@ -1321,42 +1323,72 @@ public sealed class TimePressureController
         }
         if (finished == null)
             return;
+        List<LaserStrokeSnapshot>? vanished = null;
         foreach (long id in finished)
         {
             _overlay.RemoveLaserLayer(id);
-            _laserLayers.Remove(id);
+            if (_laserLayers.Remove(id, out var state) && !state.NoCommit && state.Snapshot != null)
+                (vanished ??= new List<LaserStrokeSnapshot>()).Add(state.Snapshot);
         }
         Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
+        if (vanished != null)
+        {
+            // 消失时才入撤销栈：本次一起淡出的多笔合并为一组（回放恢复的层 NoCommit 不再重复入栈）
+            var batch = vanished;
+            OnUi(() => LaserStrokesVanished?.Invoke(batch));
+        }
     }
 
-    /// <summary>撤销/重做切换一条激光笔迹的可见性：可见（等待/淡出中）→立即移除；
-    /// 已淡出（不可见）→重新显示并重新开始 1s 等待 + 1s 淡出。</summary>
-    public void ToggleLaserStroke(LaserStrokeSnapshot snapshot)
+    /// <summary>撤销/重做回放一组激光笔迹：show=true 重新显示（NoCommit：淡出后不再重复入撤销栈，统一重新开始 1s 等待 + 1s 淡出）；
+    /// show=false 立即移除其中仍在显示的层。</summary>
+    public void ReplayLaserStrokes(IReadOnlyList<LaserStrokeSnapshot> snapshots, bool show)
     {
-        if (snapshot == null || snapshot.Points.Count == 0)
+        if (snapshots == null || snapshots.Count == 0)
             return;
-        _overlay.SetDisplayVisible(true);   // 叠加层可能被普通湿墨收笔隐藏
+        if (show)
+            _overlay.SetDisplayVisible(true);   // 叠加层可能被普通湿墨收笔隐藏
         _overlay.RunOnRender(() =>
         {
-            if (_laserLayers.Remove(snapshot.LaserId))
+            if (!show)
             {
-                _overlay.RemoveLaserLayer(snapshot.LaserId);
-                Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
-                if (_renderSessions.Count == 0 && _laserLayers.Count == 0)
-                    StopFrameClock();
+                bool removedAny = false;
+                foreach (var snap in snapshots)
+                {
+                    if (_laserLayers.Remove(snap.LaserId))
+                    {
+                        _overlay.RemoveLaserLayer(snap.LaserId);
+                        removedAny = true;
+                    }
+                }
+                if (removedAny)
+                {
+                    Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
+                    if (_renderSessions.Count == 0 && _laserLayers.Count == 0)
+                        StopFrameClock();
+                }
                 return;
             }
-            var layer = _overlay.AddLaserLayer(snapshot.LaserId);
-            if (layer == null)
-                return;
-            var config = Volatile.Read(ref _renderConfig);
-            using (var dc = _overlay.OpenGrowing(layer))
-                DrawLaserSnapshot(dc, snapshot, config);
-            layer.Root.Opacity = 1.0;
-            _laserLayers[snapshot.LaserId] = new LaserLayerState { LaserId = snapshot.LaserId, Layer = layer };
-            Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
-            _laserLastActivityMs = Environment.TickCount64;
-            StartFrameClock();
+            bool shownAny = false;
+            foreach (var snap in snapshots)
+            {
+                if (snap == null || snap.Points.Count == 0)
+                    continue;
+                var layer = _overlay.AddLaserLayer(snap.LaserId);
+                if (layer == null)
+                    continue;
+                var config = Volatile.Read(ref _renderConfig);
+                using (var dc = _overlay.OpenGrowing(layer))
+                    DrawLaserSnapshot(dc, snap, config);
+                layer.Root.Opacity = 1.0;
+                _laserLayers[snap.LaserId] = new LaserLayerState { LaserId = snap.LaserId, Layer = layer, Snapshot = snap, NoCommit = true };
+                shownAny = true;
+            }
+            if (shownAny)
+            {
+                Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
+                _laserLastActivityMs = Environment.TickCount64;   // 恢复显示 = 激光活动：统一重新开始 1s 等待 + 1s 淡出
+                StartFrameClock();
+            }
         });
     }
 
@@ -1790,17 +1822,12 @@ public sealed class TimePressureController
             if (moved != null)
             {
                 moved.Root.Opacity = 1.0;
-                _laserLayers[laserId] = new LaserLayerState { LaserId = laserId, Layer = moved };
+                _laserLayers[laserId] = new LaserLayerState { LaserId = laserId, Layer = moved, Snapshot = snapshot };
             }
             _renderSessions.Remove(deviceId);
             Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
             _laserLastActivityMs = Environment.TickCount64;
             StartFrameClock();
-            if (snapshot != null)
-            {
-                var snap = snapshot;
-                OnUi(() => LaserStrokeReady?.Invoke(snap, deviceId));
-            }
             OnUi(() => EndSession(deviceId));
         });
     }

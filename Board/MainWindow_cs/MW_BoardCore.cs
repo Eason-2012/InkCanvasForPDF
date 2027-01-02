@@ -84,9 +84,9 @@ namespace InkCanvasForPDF.Board
                 inkCanvas.Strokes.Add(stroke);
                 inkCanvas_StrokeCollected(inkCanvas, new InkCanvasStrokeCollectedEventArgs(stroke));
             };
-            // 激光笔抬手入撤销栈（激光无干墨，撤销移除可见层/重做重显并重新走 1s+1s 淡出）
-            inkCanvas.Controller.LaserStrokeReady += (snapshot, deviceId) =>
-                timeMachine.CommitLaserStrokeHistory(snapshot);
+            // 激光笔淡出消失时入撤销栈（同一批一起消失的多笔合并一条；撤销重新显示、重做移除）
+            inkCanvas.Controller.LaserStrokesVanished += snapshots =>
+                timeMachine.CommitLaserStrokesVanishedHistory(snapshots);
             // 会话结束（含中断/补收笔）：清掉同设备可能残留的 ICA 预览视觉（挂在 Children 上，不参与命中，
             // 抬笔丢失时会变成擦不到、选不中的僵尸笔）
             inkCanvas.Controller.SessionEnded += deviceId =>

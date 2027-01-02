@@ -97,7 +97,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<int, InkCanvas> _palmNativeEraseDevices = new();              // 原生 EraseByPoint 手掌擦除：设备 → 画布
     private readonly Dictionary<InkCanvas, PauseInkToShapeTracker> _pauseTrackers = new();   // 停顿强制识别追踪器（每页画布一个；Unloaded 时释放）
     private readonly Dictionary<PageInkCanvas, Action<Stroke, int>> _selfDrawHandlers = new();   // 时间笔锋自绘笔画提交处理程序（Unloaded 时退订）
-    private readonly Dictionary<PageInkCanvas, Action<LaserStrokeSnapshot, int>> _laserHandlers = new();   // 激光笔抬手入撤销栈处理程序（Unloaded 时退订）
+    private readonly Dictionary<PageInkCanvas, Action<List<LaserStrokeSnapshot>>> _laserHandlers = new();   // 激光笔淡出消失入撤销栈处理程序（Unloaded 时退订）
     // 多指书写全自绘：这些页画布的 EditingMode 被临时摘绑并置 None（原生命中管线关闭），
     // 关掉多指书写时按保存的原绑定接回。
     private readonly Dictionary<InkCanvas, BindingBase> _selfDrawBindings = new();
@@ -344,8 +344,8 @@ public partial class MainWindow : Window
                 }
                 else if (item.CommitType == TimeMachineHistoryType.Laser)
                 {
-                    // 激光笔迹：撤销=移除仍可见的激光层（已淡出无操作），重做=重新显示并重新走 1s+1s 淡出
-                    if (item.Laser == null)
+                    // 激光笔迹消失批次：撤销（StrokeHasBeenCleared=false）=重新显示这一组并重新 1s+1s 淡出；重做（true）=立即移除
+                    if (item.LaserStrokes == null || item.LaserStrokes.Count == 0)
                         return;
                     PageInkCanvas? laserCanvas = null;
                     foreach (var c in _pageInkCanvases)
@@ -358,7 +358,7 @@ public partial class MainWindow : Window
                     }
                     if (laserCanvas == null)
                         return;   // 页未加载（虚拟化）：无可见激光，跳过
-                    laserCanvas.Controller.ToggleLaserStroke(item.Laser);   // 撤销/重做切换可见性：可见→移除，已淡出→重新显示并重新淡出
+                    laserCanvas.Controller.ReplayLaserStrokes(item.LaserStrokes, show: !item.StrokeHasBeenCleared);
                 }
             }
             finally
@@ -1887,13 +1887,13 @@ public partial class MainWindow : Window
             Action<Stroke, int> selfDrawHandler = (stroke, deviceId) => CommitSelfDrawnStroke(pageCanvas, stroke, deviceId);
             _selfDrawHandlers[pageCanvas] = selfDrawHandler;
             pageCanvas.Controller.StrokeReady += selfDrawHandler;
-            // 激光笔抬手入撤销栈（页面画布可能被虚拟化重建，先退后挂防重复订阅）
+            // 激光笔淡出消失入撤销栈（同一批一起消失的多笔合并一条；页面画布可能被虚拟化重建，先退后挂防重复订阅）
             if (_laserHandlers.Remove(pageCanvas, out var oldLaserHandler))
-                pageCanvas.Controller.LaserStrokeReady -= oldLaserHandler;
-            Action<LaserStrokeSnapshot, int> laserHandler = (snapshot, _) =>
-                _viewModel.InkTool.TimeMachine.CommitLaserStrokeHistory(snapshot, pageCanvas.Strokes);
+                pageCanvas.Controller.LaserStrokesVanished -= oldLaserHandler;
+            Action<List<LaserStrokeSnapshot>> laserHandler = snapshots =>
+                _viewModel.InkTool.TimeMachine.CommitLaserStrokesVanishedHistory(snapshots, pageCanvas.Strokes);
             _laserHandlers[pageCanvas] = laserHandler;
-            pageCanvas.Controller.LaserStrokeReady += laserHandler;
+            pageCanvas.Controller.LaserStrokesVanished += laserHandler;
             // 只同步本画布（同样避免每页加载遍历全部画布）
             ComputeInkArming(out bool armed, out bool shield, out bool ignorePressure);
             ApplyInkArmingTo(pageCanvas, armed, shield, ignorePressure);
@@ -2090,7 +2090,7 @@ public partial class MainWindow : Window
         if (_selfDrawHandlers.Remove(pageCanvas, out var selfDrawHandler))
             pageCanvas.Controller.StrokeReady -= selfDrawHandler;
         if (_laserHandlers.Remove(pageCanvas, out var laserHandler))
-            pageCanvas.Controller.LaserStrokeReady -= laserHandler;
+            pageCanvas.Controller.LaserStrokesVanished -= laserHandler;
         _selfDrawBindings.Remove(pageCanvas);   // 多指书写摘下的原绑定随画布释放，防字典持有已卸载页
         pageCanvas.Controller.DetachOverlay();   // 先释放渲染线程 VisualTarget/视觉层，再移除 Overlay
         if (pageCanvas.Controller.Overlay.Parent is Panel host)
