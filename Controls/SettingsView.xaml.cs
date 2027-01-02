@@ -1250,12 +1250,15 @@ public partial class SettingsView : System.Windows.Controls.UserControl
     private void RefreshDefaultPdfControls()
     {
         if (Vm is not { } vm) return;
-        int mode = Math.Clamp(vm.Settings.DefaultPdfPenMode, 0, 2);
+        int mode = Math.Clamp(vm.Settings.DefaultPdfPenMode, 0, 3);
         bool highlighter = mode == 2;
+        bool laser = mode == 3;
         _syncingDefaultOptions = true;
         RefreshDefaultPdfColorItems();   // 按笔模式填充 11 个颜色名称并选中当前色号
-        SliderDefaultPdfPenWidth.Value = Math.Clamp(
-            highlighter ? vm.Settings.DefaultPdfHighlighterWidth : vm.Settings.DefaultPdfPenWidth, 1, 30);
+        double width = highlighter ? vm.Settings.DefaultPdfHighlighterWidth
+            : laser ? vm.Settings.DefaultPdfLaserWidth
+            : vm.Settings.DefaultPdfPenWidth;
+        SliderDefaultPdfPenWidth.Value = Math.Clamp(width, 1, 30);
         SliderDefaultPdfAlpha.Value = Math.Clamp(vm.Settings.DefaultPdfHighlighterAlpha, 20, 240);
         SliderDefaultEraserSizePdf.Value = Math.Clamp(vm.Settings.DefaultPdfEraserSize, 1, 30);
         _syncingDefaultOptions = false;
@@ -1274,9 +1277,12 @@ public partial class SettingsView : System.Windows.Controls.UserControl
     private void RefreshDefaultPdfColorItems()
     {
         if (Vm is not { } vm) return;
-        int color = vm.Settings.DefaultPdfPenMode == 2
-            ? InkToolViewModel.NormalizeLegacyHighlighterColor(vm.Settings.DefaultPdfHighlighterColor)
-            : Math.Clamp(vm.Settings.DefaultPdfPenColor, 0, 11);
+        int color = vm.Settings.DefaultPdfPenMode switch
+        {
+            2 => InkToolViewModel.NormalizeLegacyHighlighterColor(vm.Settings.DefaultPdfHighlighterColor),
+            3 => Math.Clamp(vm.Settings.DefaultPdfLaserColor, 0, 11),
+            _ => Math.Clamp(vm.Settings.DefaultPdfPenColor, 0, 11),
+        };
         bool wasSyncing = _syncingDefaultOptions;
         _syncingDefaultOptions = true;
         ComboBoxDefaultPdfPenColor.Items.Clear();
@@ -1293,8 +1299,8 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         if (Vm is not { } vm) return;
         var d = vm.Settings.Board.Defaults;
         _syncingDefaultOptions = true;
-        SliderDefaultBoardPenWidth.Value = Math.Clamp(
-            (d.PenKind == 2 ? d.HighlighterWidth : d.PenWidth) * 2, 1, 30);
+        double boardWidth = d.PenKind == 2 ? d.HighlighterWidth : d.PenKind == 3 ? d.LaserWidth : d.PenWidth;
+        SliderDefaultBoardPenWidth.Value = Math.Clamp(boardWidth * 2, 1, 30);
         SliderDefaultBoardAlpha.Value = Math.Clamp(d.HighlighterAlpha, 20, 240);
         SliderDefaultEraserSizeBoard.Value = Math.Clamp(d.EraserSize, 1, 30);
         ComboBoxDefaultBoardCanvas.SelectedIndex = vm.Settings.Board.Canvas.UsingWhiteboard ? 1 : 0;
@@ -1316,14 +1322,17 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         CardDefaultBoardTwoFingerRotate.Opacity = o;
     }
 
-    /// <summary>橡皮粗细卡片：PDF / 画板各自按自己的橡皮模式判定（仅在面积擦=0 时显示）。</summary>
+    /// <summary>橡皮粗细/灵敏度卡片：PDF / 画板各自按自己的橡皮模式判定
+    /// （粗细在智能擦(0)/面积擦(1)显示，灵敏度仅在智能擦(0)显示；墨迹擦(2)两者都隐藏）。</summary>
     private void UpdateDefaultEraserSizeVisibility()
     {
         if (Vm is not { } vm) return;
-        CardDefaultEraserSizePdf.Visibility =
-            vm.Settings.DefaultPdfEraserMode == 0 ? Visibility.Visible : Visibility.Collapsed;
-        CardDefaultEraserSizeBoard.Visibility =
-            vm.Settings.Board.Defaults.EraserMode == 0 ? Visibility.Visible : Visibility.Collapsed;
+        int pdfMode = Math.Clamp(vm.Settings.DefaultPdfEraserMode, 0, 2);
+        int boardMode = Math.Clamp(vm.Settings.Board.Defaults.EraserMode, 0, 2);
+        CardDefaultEraserSizePdf.Visibility = pdfMode != 2 ? Visibility.Visible : Visibility.Collapsed;
+        CardDefaultEraserSizeBoard.Visibility = boardMode != 2 ? Visibility.Visible : Visibility.Collapsed;
+        CardDefaultEraserSensitivityPdf.Visibility = pdfMode == 0 ? Visibility.Visible : Visibility.Collapsed;
+        CardDefaultEraserSensitivityBoard.Visibility = boardMode == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     /// <summary>默认笔模式切换：写设置 → 重建颜色下拉 → 按新模式重载粗细/不透明度 → 显隐联动。</summary>
@@ -1331,7 +1340,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
     {
         if (_syncingDefaultOptions || Vm is not { } vm || ComboBoxDefaultPdfPenMode.SelectedIndex < 0)
             return;
-        int mode = Math.Clamp(ComboBoxDefaultPdfPenMode.SelectedIndex, 0, 2);
+        int mode = Math.Clamp(ComboBoxDefaultPdfPenMode.SelectedIndex, 0, 3);
         if (vm.Settings.DefaultPdfPenMode != mode)
         {
             vm.Settings.DefaultPdfPenMode = mode;
@@ -1352,6 +1361,11 @@ public partial class SettingsView : System.Windows.Controls.UserControl
             if (vm.Settings.DefaultPdfHighlighterColor == color) return;
             vm.Settings.DefaultPdfHighlighterColor = color;
         }
+        else if (vm.Settings.DefaultPdfPenMode == 3)
+        {
+            if (vm.Settings.DefaultPdfLaserColor == color) return;
+            vm.Settings.DefaultPdfLaserColor = color;
+        }
         else
         {
             if (vm.Settings.DefaultPdfPenColor == color) return;
@@ -1370,6 +1384,11 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         {
             if (Math.Abs(vm.Settings.DefaultPdfHighlighterWidth - width) < 0.001) return;
             vm.Settings.DefaultPdfHighlighterWidth = width;
+        }
+        else if (vm.Settings.DefaultPdfPenMode == 3)
+        {
+            if (Math.Abs(vm.Settings.DefaultPdfLaserWidth - width) < 0.001) return;
+            vm.Settings.DefaultPdfLaserWidth = width;
         }
         else
         {
@@ -1395,7 +1414,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
     {
         if (_syncingDefaultOptions || Vm is not { } vm || ComboBoxDefaultBoardPenMode.SelectedIndex < 0)
             return;
-        int kind = Math.Clamp(ComboBoxDefaultBoardPenMode.SelectedIndex, 0, 2);
+        int kind = Math.Clamp(ComboBoxDefaultBoardPenMode.SelectedIndex, 0, 3);
         if (vm.Settings.Board.Defaults.PenKind != kind)
         {
             vm.Settings.Board.Defaults.PenKind = kind;
@@ -1404,7 +1423,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         RefreshDefaultBoardControls();
     }
 
-    /// <summary>画板默认笔粗细：滑块值 1~30，存储 = 滑块值一半（荧光笔写荧光笔粗细）。</summary>
+    /// <summary>画板默认笔粗细：滑块值 1~30，存储 = 滑块值一半（荧光笔写荧光笔粗细，激光笔写激光笔粗细）。</summary>
     private void SliderDefaultBoardPenWidth_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
         if (_syncingDefaultOptions || Vm is not { } vm) return;
@@ -1416,6 +1435,11 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         {
             if (Math.Abs(d.HighlighterWidth - half) < 0.001) return;
             d.HighlighterWidth = half;
+        }
+        else if (d.PenKind == 3)
+        {
+            if (Math.Abs(d.LaserWidth - half) < 0.001) return;
+            d.LaserWidth = half;
         }
         else
         {
@@ -1448,7 +1472,7 @@ public partial class SettingsView : System.Windows.Controls.UserControl
         SettingsService.Save(vm.Settings);
     }
 
-    /// <summary>PDF 默认橡皮模式：写 PDF 专属设置 → PDF 橡皮粗细卡片显隐联动（与画板独立）。</summary>
+    /// <summary>PDF 默认橡皮模式：写 PDF 专属设置 → PDF 橡皮粗细/灵敏度卡片显隐联动（与画板独立）。</summary>
     private void DefaultPdfEraserMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (_syncingDefaultOptions || Vm is not { } vm || sender is not ComboBox combo || combo.SelectedIndex < 0)
@@ -1459,6 +1483,28 @@ public partial class SettingsView : System.Windows.Controls.UserControl
             SettingsService.Save(vm.Settings);
         }
         UpdateDefaultEraserSizeVisibility();
+    }
+
+    /// <summary>PDF 默认橡皮灵敏度（低/中/高）：写设置并保存。</summary>
+    private void DefaultPdfEraserSensitivity_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingDefaultOptions || Vm is not { } vm || sender is not ComboBox combo || combo.SelectedIndex < 0)
+            return;
+        int sensitivity = Math.Clamp(combo.SelectedIndex, 0, 2);
+        if (vm.Settings.DefaultPdfEraserSensitivity == sensitivity) return;
+        vm.Settings.DefaultPdfEraserSensitivity = sensitivity;
+        SettingsService.Save(vm.Settings);
+    }
+
+    /// <summary>画板默认橡皮灵敏度（低/中/高）：写设置并保存。</summary>
+    private void DefaultBoardEraserSensitivity_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingDefaultOptions || Vm is not { } vm || sender is not ComboBox combo || combo.SelectedIndex < 0)
+            return;
+        int sensitivity = Math.Clamp(combo.SelectedIndex, 0, 2);
+        if (vm.Settings.Board.Defaults.EraserSensitivity == sensitivity) return;
+        vm.Settings.Board.Defaults.EraserSensitivity = sensitivity;
+        SettingsService.Save(vm.Settings);
     }
 
     /// <summary>画板默认橡皮模式：写画板专属设置 → 画板橡皮粗细卡片显隐联动（与 PDF 独立）。</summary>

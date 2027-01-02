@@ -491,7 +491,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Settings = SettingsService.Load();
         ApplyDefaultInkOptions();   // 「默认选项」作为启动初始值（打开文档后由 ApplyDocumentMenuState 按文档记忆覆盖）
         InkTool.EraserSize = InkToolViewModel.EraserSizeFromSlider(Settings.EraserSizeSetting);   // 橡皮粗细设置 → 实际直径（15 + 3.5x），启动即生效
-        InkTool.IsStrokeEraser = Settings.EraserModeByStrokeSetting;   // 橡皮模式（面积擦/墨迹擦）恢复
+        InkTool.EraserMode = Settings.EraserModeSetting;   // 橡皮模式（智能擦/面积擦/墨迹擦）恢复
         // 恢复上次批注墨迹选项（LoadFromSettings：装入各类型记忆并按记忆页签类型装入活动值）
         InkTool.FitToCurve = Settings.IsFitToCurve;
         InkTool.LoadFromSettings(Settings);
@@ -797,17 +797,18 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
     /// <summary>把设置页「默认选项」写入运行期墨迹记忆字段（均 JsonIgnore，不入 Settings.json）。</summary>
     private void ApplyDefaultInkOptions()
     {
-        Settings.InkType = Math.Clamp(Settings.DefaultPdfPenMode, 0, 2);
+        Settings.InkType = Math.Clamp(Settings.DefaultPdfPenMode, 0, 3);
         Settings.PenColor = Settings.DefaultPdfPenColor;
         Settings.PenWidth = Math.Clamp(Settings.DefaultPdfPenWidth, 1, 30);
         Settings.HighlighterColor = InkToolViewModel.NormalizeLegacyHighlighterColor(Settings.DefaultPdfHighlighterColor);
         Settings.HighlighterWidth = Math.Clamp(Settings.DefaultPdfHighlighterWidth, 1, 30);
-        Settings.LaserColor = 1;
-        Settings.LaserWidth = 5;
+        Settings.LaserColor = Math.Clamp(Settings.DefaultPdfLaserColor, 0, 11);
+        Settings.LaserWidth = Math.Clamp(Settings.DefaultPdfLaserWidth, 1, 30);
         Settings.InkAlpha = Math.Clamp(Settings.DefaultPdfHighlighterAlpha, 20, 240);
         Settings.IsMultiFingerInkEnabled = Settings.DefaultPdfMultiFinger;
         Settings.EraserSizeSetting = Math.Clamp(Settings.DefaultPdfEraserSize, 1, 30);
-        Settings.EraserModeByStrokeSetting = Settings.DefaultPdfEraserMode == 1;
+        Settings.EraserModeSetting = Math.Clamp(Settings.DefaultPdfEraserMode, 0, 2);
+        Settings.EraserSensitivitySetting = Math.Clamp(Settings.DefaultPdfEraserSensitivity, 0, 2);
     }
 
     /// <summary>文档打开时回读菜单记忆（per-PDF 墨迹库 view_state）：先把迁移字段重置为「默认选项」
@@ -848,11 +849,17 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (viewState.TryGetValue("pdf_eraser_size", out var s9)
             && int.TryParse(s9, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v9))
             Settings.EraserSizeSetting = v9;
-        if (viewState.TryGetValue("pdf_eraser_bystroke", out var s10))
-            Settings.EraserModeByStrokeSetting = s10 == "1";
+        if (viewState.TryGetValue("pdf_eraser_mode", out var sm)
+            && int.TryParse(sm, NumberStyles.Integer, CultureInfo.InvariantCulture, out var vMode))
+            Settings.EraserModeSetting = Math.Clamp(vMode, 0, 2);
+        else if (viewState.TryGetValue("pdf_eraser_bystroke", out var s10))
+            Settings.EraserModeSetting = s10 == "1" ? 2 : 1;   // 旧文档兼容：0=面积擦、1=墨迹擦
+        if (viewState.TryGetValue("pdf_eraser_sensitivity", out var ss)
+            && int.TryParse(ss, NumberStyles.Integer, CultureInfo.InvariantCulture, out var vSens))
+            Settings.EraserSensitivitySetting = Math.Clamp(vSens, 0, 2);
 
         InkTool.EraserSize = InkToolViewModel.EraserSizeFromSlider(Settings.EraserSizeSetting);   // 橡皮粗细 → 实际直径
-        InkTool.IsStrokeEraser = Settings.EraserModeByStrokeSetting;   // 橡皮模式（面积擦/墨迹擦）
+        InkTool.EraserMode = Settings.EraserModeSetting;   // 橡皮模式（智能擦/面积擦/墨迹擦）
         InkTool.LoadFromSettings(Settings);   // 装入各类型记忆并按记忆页签装入活动值
     }
 

@@ -75,9 +75,13 @@ public class AppSettings
     [JsonIgnore]
     public int EraserSizeSetting { get; set; } = 10;
 
-    /// <summary>橡皮模式记忆：false=面积擦，true=墨迹擦（PDF 橡皮菜单与画板橡皮菜单共享）。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
+    /// <summary>橡皮模式记忆：0=智能擦，1=面积擦，2=墨迹擦。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
     [JsonIgnore]
-    public bool EraserModeByStrokeSetting { get; set; } = false;
+    public int EraserModeSetting { get; set; } = 0;
+
+    /// <summary>橡皮灵敏度记忆：0=低，1=中，2=高（仅智能擦生效）。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
+    [JsonIgnore]
+    public int EraserSensitivitySetting { get; set; } = 1;
 
     /// <summary>清空墨迹后自动切换模式（PDF 橡皮菜单滑动清空）：0=保持在橡皮，1=切换到鼠标，2=切换到墨迹，3=切换到选择。默认 2=墨迹。</summary>
     [JsonPropertyName("clearInkAutoSwitchMode")]
@@ -205,13 +209,21 @@ public class AppSettings
 
     // ══ 默认选项（PDF 阅读页面；打开文档无该文档记忆时套用）══
 
-    /// <summary>默认笔模式：0=硬笔，1=软笔，2=荧光笔（默认 0=硬笔）。</summary>
+    /// <summary>默认笔模式：0=硬笔，1=软笔，2=荧光笔，3=激光笔（默认 0=硬笔）。</summary>
     [JsonPropertyName("defaultPdfPenMode")]
     public int DefaultPdfPenMode { get; set; } = 0;
 
     /// <summary>默认笔粗细（硬笔/软笔，1~30，默认 7）。</summary>
     [JsonPropertyName("defaultPdfPenWidth")]
     public double DefaultPdfPenWidth { get; set; } = 7;
+
+    /// <summary>默认激光笔粗细（1~30，默认 5）。</summary>
+    [JsonPropertyName("defaultPdfLaserWidth")]
+    public double DefaultPdfLaserWidth { get; set; } = 5;
+
+    /// <summary>默认激光笔颜色索引（0~11 固定色；默认 1=红）。</summary>
+    [JsonPropertyName("defaultPdfLaserColor")]
+    public int DefaultPdfLaserColor { get; set; } = 1;
 
     /// <summary>默认荧光笔粗细（1~30，默认 5）。</summary>
     [JsonPropertyName("defaultPdfHighlighterWidth")]
@@ -241,9 +253,13 @@ public class AppSettings
     [JsonPropertyName("defaultPdfThumbnailOpen")]
     public bool DefaultPdfThumbnailOpen { get; set; } = false;
 
-    /// <summary>PDF 默认橡皮模式：0=面积擦，1=墨迹擦（默认 0=面积擦）。与画板橡皮默认值完全独立。</summary>
+    /// <summary>PDF 默认橡皮模式：0=智能擦，1=面积擦，2=墨迹擦（默认 0=智能擦）。与画板橡皮默认值完全独立。</summary>
     [JsonPropertyName("defaultPdfEraserMode")]
     public int DefaultPdfEraserMode { get; set; } = 0;
+
+    /// <summary>PDF 默认橡皮灵敏度：0=低，1=中，2=高（默认 1=中）。与画板橡皮默认值完全独立。</summary>
+    [JsonPropertyName("defaultPdfEraserSensitivity")]
+    public int DefaultPdfEraserSensitivity { get; set; } = 1;
 
     /// <summary>PDF 默认橡皮粗细滑块值（1~30，实际直径 = 15 + 3.5 × 值；默认 10）。与画板橡皮默认值完全独立。</summary>
     [JsonPropertyName("defaultPdfEraserSize")]

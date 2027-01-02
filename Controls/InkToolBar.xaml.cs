@@ -688,15 +688,20 @@ public void ApplyFloatBarText(bool show)
             double s = ViewboxFloatingBarScaleTransform.ScaleX * 0.65;
             EraserPaletteRoot.LayoutTransform = new ScaleTransform(s, s);
             EraserPalette.PlacementTarget = BtnEraser;
-            // 打开前回填 UI：Pivot 页签、粗细滑块（值=SliderFromEraserSize(EraserSize)）、手掌擦除/笔尖模式开关、滑动清空滑块复位
+            // 打开前回填 UI：Pivot 页签、粗细滑块（值=SliderFromEraserSize(EraserSize)）、灵敏度条、手掌擦除/笔尖模式开关、滑动清空滑块复位
             if (Vm is { } vm)
             {
-                PivotEraser.SelectedIndex = vm.InkTool.IsStrokeEraser ? 1 : 0;
-                EraserSizeSlider.Value = InkToolViewModel.SliderFromEraserSize(vm.InkTool.EraserSize);
+                _syncingEraserMenu = true;
+                PivotEraser.SelectedIndex = Math.Clamp(vm.InkTool.EraserMode, 0, 2);
+                double eraserSlider = InkToolViewModel.SliderFromEraserSize(vm.InkTool.EraserSize);
+                EraserSizeSlider.Value = eraserSlider;
+                SmartEraserSizeSlider.Value = eraserSlider;
+                EraserSensitivityStrip.SelectedIndex = Math.Clamp(vm.Settings.EraserSensitivitySetting, 0, 2);
+                _syncingEraserMenu = false;
                 _syncingEraserToggles = true;
-                ToggleSwitchPalmEraseArea.IsOn = ToggleSwitchPalmEraseStroke.IsOn = vm.Settings.IsPalmEraseEnabled;
-                ToggleSwitchNibModeArea.IsOn = ToggleSwitchNibModeStroke.IsOn = vm.Settings.IsNibModeEnabled;
-                ToggleSwitchNibModeArea.IsEnabled = ToggleSwitchNibModeStroke.IsEnabled = vm.Settings.IsPalmEraseEnabled;
+                ToggleSwitchPalmEraseSmart.IsOn = ToggleSwitchPalmEraseArea.IsOn = ToggleSwitchPalmEraseStroke.IsOn = vm.Settings.IsPalmEraseEnabled;
+                ToggleSwitchNibModeSmart.IsOn = ToggleSwitchNibModeArea.IsOn = ToggleSwitchNibModeStroke.IsOn = vm.Settings.IsNibModeEnabled;
+                ToggleSwitchNibModeSmart.IsEnabled = ToggleSwitchNibModeArea.IsEnabled = ToggleSwitchNibModeStroke.IsEnabled = vm.Settings.IsPalmEraseEnabled;
                 _syncingEraserToggles = false;
             }
             ResetClearInkSlider();
@@ -713,36 +718,58 @@ public void ApplyFloatBarText(bool show)
     private void FlyInEraserPalette()
         => PopupFlyAnimator.FlyIn(EraserPalette, EraserPaletteRoot, PaletteBelow);
 
-    /// <summary>Pivot 页签切换 → 面积擦/墨迹擦（IsStrokeEraser 驱动 EditingMode 通知页面画布），并持久化共享设置
-    /// （画板橡皮菜单读写同一 EraserModeByStrokeSetting，两侧模式实时同步）。
+    /// <summary>Pivot 页签切换 → 智能擦/面积擦/墨迹擦（0/1/2；IsStrokeEraser 驱动 EditingMode 通知页面画布），并持久化设置。
     /// 顺序照画板 EraserIconByStrokes_Click：先设 EraserShape 再写模式——PDF 侧模式经绑定传播
     /// （订阅早于 MainWindow 刷新），必须在写 VM 之前把形状设好；同帧"形状→模式"触发 WPF 光标失效重建，
-    /// 面积擦大矩形点擦光标不再在墨迹擦模式残留成大白方块。</summary>
+    /// 面积擦大矩形点擦光标不再在墨迹擦模式残留成大白方块。前端阶段智能擦与面积擦共用面积擦路径。</summary>
     private void PivotEraser_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
+        if (_syncingEraserMenu) return;
         if (Vm is { } vm)
         {
-            bool byStroke = PivotEraser.SelectedIndex == 1;
+            int mode = Math.Clamp(PivotEraser.SelectedIndex, 0, 2);
+            bool byStroke = mode == 2;
             if (Window.GetWindow(this) is MainWindow mainWindow)
                 mainWindow.ApplyEraserShapeForMode(byStroke);
-            vm.InkTool.IsStrokeEraser = byStroke;
-            if (vm.Settings.EraserModeByStrokeSetting != byStroke)
+            vm.InkTool.EraserMode = mode;
+            if (vm.Settings.EraserModeSetting != mode)
             {
-                vm.Settings.EraserModeByStrokeSetting = byStroke;
+                vm.Settings.EraserModeSetting = mode;
                 SettingsService.Save(vm.Settings);
             }
         }
     }
 
-    /// <summary>橡皮粗细滑块（1-30）→ 实际 EraserSize=15+3.5x（MainWindow 监听变更统一刷 EraserShape），
+    /// <summary>橡皮菜单回填/两粗细滑块互同步的重入守卫。</summary>
+    private bool _syncingEraserMenu;
+
+    /// <summary>橡皮粗细滑块（1-30；智能擦/面积擦两页签共用）→ 实际 EraserSize=15+3.5x（MainWindow 监听变更统一刷 EraserShape），
     /// 并回写 EraserSizeSetting 持久化（同值守卫：菜单打开回填滑块不重复存盘）。</summary>
     private void EraserSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
     {
+        if (_syncingEraserMenu) return;
         if (Vm is not { } vm) return;
         vm.InkTool.EraserSize = InkToolViewModel.EraserSizeFromSlider(e.NewValue);
+        _syncingEraserMenu = true;
+        EraserSizeSlider.Value = e.NewValue;
+        SmartEraserSizeSlider.Value = e.NewValue;
+        _syncingEraserMenu = false;
         if (vm.Settings.EraserSizeSetting != (int)e.NewValue)
         {
             vm.Settings.EraserSizeSetting = (int)e.NewValue;
+            SettingsService.Save(vm.Settings);
+        }
+    }
+
+    /// <summary>智能擦灵敏度条（低/中/高）：写 EraserSensitivitySetting 并保存。</summary>
+    private void EraserSensitivityStrip_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_syncingEraserMenu) return;
+        if (Vm is not { } vm) return;
+        int sensitivity = Math.Clamp(EraserSensitivityStrip.SelectedIndex, 0, 2);
+        if (vm.Settings.EraserSensitivitySetting != sensitivity)
+        {
+            vm.Settings.EraserSensitivitySetting = sensitivity;
             SettingsService.Save(vm.Settings);
         }
     }
@@ -766,8 +793,10 @@ public void ApplyFloatBarText(bool show)
         }
 
         _syncingEraserToggles = true;
+        if (ToggleSwitchPalmEraseSmart is { } psm) psm.IsOn = ts.IsOn;
         if (ToggleSwitchPalmEraseArea is { } pa) pa.IsOn = ts.IsOn;
         if (ToggleSwitchPalmEraseStroke is { } ps) ps.IsOn = ts.IsOn;
+        if (ToggleSwitchNibModeSmart is { } nsm) nsm.IsEnabled = ts.IsOn;
         if (ToggleSwitchNibModeArea is { } na) na.IsEnabled = ts.IsOn;
         if (ToggleSwitchNibModeStroke is { } ns) ns.IsEnabled = ts.IsOn;
         _syncingEraserToggles = false;
@@ -787,6 +816,7 @@ public void ApplyFloatBarText(bool show)
         }
 
         _syncingEraserToggles = true;
+        if (ToggleSwitchNibModeSmart is { } nsm) nsm.IsOn = ts.IsOn;
         if (ToggleSwitchNibModeArea is { } na) na.IsOn = ts.IsOn;
         if (ToggleSwitchNibModeStroke is { } ns) ns.IsOn = ts.IsOn;
         _syncingEraserToggles = false;

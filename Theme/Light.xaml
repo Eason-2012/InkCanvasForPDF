@@ -20,6 +20,11 @@
     <!-- 工具栏按钮/文件菜单：悬停与按下同色 -->
     <SolidColorBrush x:Key="ToolbarButtonOverlayBrush" Color="#F6F6F6"/>
 
+    <!-- 分段选择条（TabStrip）容器底色与悬停灰色 -->
+    <SolidColorBrush x:Key="TabStripBackgroundBrush" Color="#F0F0F0"/>
+    <SolidColorBrush x:Key="TabStripBorderBrush" Color="#DCDCE0"/>
+    <SolidColorBrush x:Key="TabStripHoverBrush" Color="#E5E5E5"/>
+
     <!-- 墨迹浮动栏画刷（浅色值 = 原 InkToolBar.xaml 本地定义） -->
     <SolidColorBrush x:Key="FloatBarBackground" Opacity="0.75" Color="#F5F5F7"/>
     <SolidColorBrush x:Key="FloatBarBackgroundWithoutOpacity" Color="#FAFAFA"/>

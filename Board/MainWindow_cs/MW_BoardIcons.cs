@@ -83,13 +83,16 @@ namespace InkCanvasForPDF.Board
                 if (Vm is { } vm)
                 {
                     _syncingBoardEraser = true;
-                    BoardPivotEraser.SelectedIndex = Settings.Canvas.EraserModeByStrokeSetting ? 1 : 0;
-                    BoardEraserSizeSlider.Value = InkToolViewModel.SliderFromEraserSize(EraserDiameter);
+                    BoardPivotEraser.SelectedIndex = Math.Clamp(Settings.Canvas.EraserModeSetting, 0, 2);
+                    double eraserSlider = InkToolViewModel.SliderFromEraserSize(EraserDiameter);
+                    BoardEraserSizeSlider.Value = eraserSlider;
+                    BoardSmartEraserSizeSlider.Value = eraserSlider;
+                    BoardEraserSensitivityStrip.SelectedIndex = Math.Clamp(Settings.Canvas.EraserSensitivitySetting, 0, 2);
                     _syncingBoardEraser = false;
                     _syncingBoardEraserToggles = true;
-                    BoardToggleSwitchPalmEraseArea.IsOn = BoardToggleSwitchPalmEraseStroke.IsOn = vm.Settings.IsPalmEraseEnabled;
-                    BoardToggleSwitchNibModeArea.IsOn = BoardToggleSwitchNibModeStroke.IsOn = vm.Settings.IsNibModeEnabled;
-                    BoardToggleSwitchNibModeArea.IsEnabled = BoardToggleSwitchNibModeStroke.IsEnabled = vm.Settings.IsPalmEraseEnabled;
+                    BoardToggleSwitchPalmEraseSmart.IsOn = BoardToggleSwitchPalmEraseArea.IsOn = BoardToggleSwitchPalmEraseStroke.IsOn = vm.Settings.IsPalmEraseEnabled;
+                    BoardToggleSwitchNibModeSmart.IsOn = BoardToggleSwitchNibModeArea.IsOn = BoardToggleSwitchNibModeStroke.IsOn = vm.Settings.IsNibModeEnabled;
+                    BoardToggleSwitchNibModeSmart.IsEnabled = BoardToggleSwitchNibModeArea.IsEnabled = BoardToggleSwitchNibModeStroke.IsEnabled = vm.Settings.IsPalmEraseEnabled;
                     _syncingBoardEraserToggles = false;
                 }
                 ResetBoardClearInkSlider();
@@ -108,15 +111,15 @@ namespace InkCanvasForPDF.Board
         private void SyncBoardEraserDiameter()
             => EraserDiameter = InkToolViewModel.EraserSizeFromSlider(Settings.Canvas.EraserSizeSetting);
 
-        /// <summary>按当前模式（forcePointEraser：true=面积擦，false=墨迹擦）建立橡皮 EraserShape/EditingMode。
+        /// <summary>按当前模式（forcePointEraser：true=智能擦/面积擦，false=墨迹擦）建立橡皮 EraserShape/EditingMode。
         /// 直径取画板自身 Canvas.EraserSizeSetting（15+3.5x 换算，与 PDF 侧完全独立）；黑板擦 38:56 矩形。</summary>
         private void ApplyBoardEraserMode()
         {
             forceEraser = true;
             drawingShapeMode = 0;
-            // 单一真源 = 画板自身的 EraserModeByStrokeSetting：应用前重新对齐 forcePointEraser，
-            // 保证与 Pivot 页签/UI 一致
-            forcePointEraser = !Settings.Canvas.EraserModeByStrokeSetting;
+            // 单一真源 = 画板自身的 EraserModeSetting：应用前重新对齐 forcePointEraser，
+            // 保证与 Pivot 页签/UI 一致（智能擦前端阶段行为等同面积擦）
+            forcePointEraser = Settings.Canvas.EraserModeSetting != 2;
             if (forcePointEraser)
                 inkCanvas.EraserShape = new RectangleStylusShape(EraserDiameter, InkCircleCursor.EraserBoardHeight(EraserDiameter));
             else
@@ -129,16 +132,17 @@ namespace InkCanvasForPDF.Board
             CancelSingleFingerDragMode();
         }
 
-        /// <summary>Pivot 页签切换 → 面积擦/墨迹擦：只写画板自有设置（与 PDF 侧完全独立，不再改 PDF 的橡皮状态）；
+        /// <summary>Pivot 页签切换 → 智能擦/面积擦/墨迹擦：只写画板自有设置（与 PDF 侧完全独立，不再改 PDF 的橡皮状态）；
         /// 橡皮激活时即时生效（菜单仅在激活时可打开；Loaded 回填页签时未激活不应用，避免误切画布模式）。</summary>
         private void BoardPivotEraser_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
             if (_syncingBoardEraser) return;
             if (!isLoaded) return;
-            bool byStroke = BoardPivotEraser.SelectedIndex == 1;
-            if (Settings.Canvas.EraserModeByStrokeSetting != byStroke)
+            int mode = Math.Clamp(BoardPivotEraser.SelectedIndex, 0, 2);
+            bool byStroke = mode == 2;
+            if (Settings.Canvas.EraserModeSetting != mode)
             {
-                Settings.Canvas.EraserModeByStrokeSetting = byStroke;
+                Settings.Canvas.EraserModeSetting = mode;
                 SaveSettingsToFile();
             }
             forcePointEraser = !byStroke;
@@ -146,13 +150,17 @@ namespace InkCanvasForPDF.Board
                 ApplyBoardEraserMode();     // 未激活（Loaded 回填页签）不应用，避免误切画布模式
         }
 
-        /// <summary>橡皮粗细滑块（1-30）→ 画板实际直径 = 15+3.5x，并即时刷新画板形状/光标；
+        /// <summary>橡皮粗细滑块（1-30；智能擦/面积擦两页签共用）→ 画板实际直径 = 15+3.5x，并即时刷新画板形状/光标；
         /// 回写画板自有 EraserSizeSetting（与 PDF 侧完全独立）。</summary>
         private void BoardEraserSizeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
         {
             if (_syncingBoardEraser) return;
             if (!isLoaded) return;
             int size = (int)e.NewValue;
+            _syncingBoardEraser = true;
+            BoardEraserSizeSlider.Value = e.NewValue;
+            BoardSmartEraserSizeSlider.Value = e.NewValue;
+            _syncingBoardEraser = false;
             if (Settings.Canvas.EraserSizeSetting != size)
             {
                 Settings.Canvas.EraserSizeSetting = size;
@@ -161,6 +169,19 @@ namespace InkCanvasForPDF.Board
             SyncBoardEraserDiameter();
             ApplyEraserShape();
             ApplyEraserCursor();
+        }
+
+        /// <summary>智能擦灵敏度条（低/中/高）：写画板自有 Canvas.EraserSensitivitySetting 并保存。</summary>
+        private void BoardEraserSensitivityStrip_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_syncingBoardEraser) return;
+            if (!isLoaded) return;
+            int sensitivity = Math.Clamp(BoardEraserSensitivityStrip.SelectedIndex, 0, 2);
+            if (Settings.Canvas.EraserSensitivitySetting != sensitivity)
+            {
+                Settings.Canvas.EraserSensitivitySetting = sensitivity;
+                SaveSettingsToFile();
+            }
         }
 
         // ────────── 手掌擦除 / 笔尖模式（画板橡皮菜单两页签各一份开关；逻辑与 PDF InkToolBar 同名处理器逐字一致）──────────
@@ -182,8 +203,10 @@ namespace InkCanvasForPDF.Board
             }
 
             _syncingBoardEraserToggles = true;
+            if (BoardToggleSwitchPalmEraseSmart is { } psm) psm.IsOn = ts.IsOn;
             if (BoardToggleSwitchPalmEraseArea is { } pa) pa.IsOn = ts.IsOn;
             if (BoardToggleSwitchPalmEraseStroke is { } ps) ps.IsOn = ts.IsOn;
+            if (BoardToggleSwitchNibModeSmart is { } nsm) nsm.IsEnabled = ts.IsOn;
             if (BoardToggleSwitchNibModeArea is { } na) na.IsEnabled = ts.IsOn;
             if (BoardToggleSwitchNibModeStroke is { } ns) ns.IsEnabled = ts.IsOn;
             _syncingBoardEraserToggles = false;
@@ -203,6 +226,7 @@ namespace InkCanvasForPDF.Board
             }
 
             _syncingBoardEraserToggles = true;
+            if (BoardToggleSwitchNibModeSmart is { } nsm) nsm.IsOn = ts.IsOn;
             if (BoardToggleSwitchNibModeArea is { } na) na.IsOn = ts.IsOn;
             if (BoardToggleSwitchNibModeStroke is { } ns) ns.IsOn = ts.IsOn;
             _syncingBoardEraserToggles = false;

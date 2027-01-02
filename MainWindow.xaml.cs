@@ -3215,7 +3215,9 @@ public partial class MainWindow : Window
             ["pdf_pen_custom_color"] = s.CustomPenColor,
             ["pdf_multi_finger"] = s.IsMultiFingerInkEnabled ? "1" : "0",
             ["pdf_eraser_size"] = s.EraserSizeSetting.ToString(CultureInfo.InvariantCulture),
-            ["pdf_eraser_bystroke"] = s.EraserModeByStrokeSetting ? "1" : "0",
+            ["pdf_eraser_mode"] = s.EraserModeSetting.ToString(CultureInfo.InvariantCulture),
+            ["pdf_eraser_sensitivity"] = s.EraserSensitivitySetting.ToString(CultureInfo.InvariantCulture),
+            ["pdf_eraser_bystroke"] = s.EraserModeSetting == 2 ? "1" : "0",
             ["pdf_shape_pinned"] = InkBar.ShapePanelPinned ? "1" : "0",
             ["pdf_thumbnail_open"] = _viewModel.IsThumbnailPanelVisible ? "1" : "0",
             // ── 画板调色盘/手势菜单记忆 ──
@@ -3234,7 +3236,9 @@ public partial class MainWindow : Window
             ["board_gesture_pan"] = bs.Gesture.IsEnableTwoFingerTranslate ? "1" : "0",
             ["board_gesture_rotate"] = bs.Gesture.IsEnableTwoFingerRotation ? "1" : "0",
             ["board_eraser_size"] = bs.Canvas.EraserSizeSetting.ToString(CultureInfo.InvariantCulture),
-            ["board_eraser_bystroke"] = bs.Canvas.EraserModeByStrokeSetting ? "1" : "0",
+            ["board_eraser_mode"] = bs.Canvas.EraserModeSetting.ToString(CultureInfo.InvariantCulture),
+            ["board_eraser_sensitivity"] = bs.Canvas.EraserSensitivitySetting.ToString(CultureInfo.InvariantCulture),
+            ["board_eraser_bystroke"] = bs.Canvas.EraserModeSetting == 2 ? "1" : "0",
             ["board_shape_pinned"] = Board.ShapePanelPinned ? "1" : "0",
         };
 

@@ -25,15 +25,19 @@ namespace InkCanvasForPDF.Board
     public class Defaults
     {
         [JsonPropertyName("penKind")]
-        public int PenKind { get; set; } = 0;   // 0=硬笔 1=软笔 2=荧光笔
+        public int PenKind { get; set; } = 0;   // 0=硬笔 1=软笔 2=荧光笔 3=激光笔
         [JsonPropertyName("penWidth")]
         public double PenWidth { get; set; } = 3.5;   // = 滑块值一半（滑块 7）
         [JsonPropertyName("highlighterWidth")]
         public double HighlighterWidth { get; set; } = 2.5;
+        [JsonPropertyName("laserWidth")]
+        public double LaserWidth { get; set; } = 2.5;   // = 滑块值一半（滑块 5）
         [JsonPropertyName("highlighterAlpha")]
         public int HighlighterAlpha { get; set; } = 140;   // 20~240
         [JsonPropertyName("eraserMode")]
-        public int EraserMode { get; set; } = 0;     // 0=面积擦 1=墨迹擦（与 PDF 独立）
+        public int EraserMode { get; set; } = 0;     // 0=智能擦 1=面积擦 2=墨迹擦（与 PDF 独立）
+        [JsonPropertyName("eraserSensitivity")]
+        public int EraserSensitivity { get; set; } = 1;   // 0=低 1=中 2=高（与 PDF 独立）
         [JsonPropertyName("eraserSize")]
         public int EraserSize { get; set; } = 10;    // 橡皮粗细滑块 1~30（与 PDF 独立）
         [JsonPropertyName("shapePinned")]
@@ -60,11 +64,13 @@ namespace InkCanvasForPDF.Board
         [JsonPropertyName("usingWhiteboard")]
         public bool UsingWhiteboard { get; set; }
 
-        // 画板橡皮模式/粗细：与 PDF 侧完全独立、各自记忆（不入 Settings.json，随 view_state 按 PDF 存墨迹库）
+        // 画板橡皮模式/粗细/灵敏度：与 PDF 侧完全独立、各自记忆（不入 Settings.json，随 view_state 按 PDF 存墨迹库）
         [JsonIgnore]
         public int EraserSizeSetting { get; set; } = 10;
         [JsonIgnore]
-        public bool EraserModeByStrokeSetting { get; set; } = false;
+        public int EraserModeSetting { get; set; } = 0;   // 0=智能擦 1=面积擦 2=墨迹擦
+        [JsonIgnore]
+        public int EraserSensitivitySetting { get; set; } = 1;   // 0=低 1=中 2=高
 
         // ────── 墨迹菜单按类型记忆（画板与 PDF 侧互相独立；不入 Settings.json，随 view_state 按 PDF 存墨迹库）──────
         [JsonIgnore]

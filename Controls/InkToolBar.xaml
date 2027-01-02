@@ -676,7 +676,7 @@
                                 </Grid>
                             </Popup>
                             <!--  橡皮选项弹窗（照 PenPalette：Popup + Custom 放置，PlacementTarget=橡皮按钮，见代码后置回调）
-                                 内容自上而下：Pivot（面积擦/墨迹擦）→ 粗细滑块（面积擦页签内）→ 滑动清空滑块（始终可见）  -->
+                                 内容自上而下：Pivot（智能擦/面积擦/墨迹擦）→ 页签内容（边距同墨迹菜单）→ 滑动清空滑块（始终可见）  -->
                             <Popup x:Name="EraserPalette"
                                 Placement="Custom"
                                 AllowsTransparency="True"
@@ -710,13 +710,65 @@
                                             </Border>
                                         </ControlTemplate>
                                     </Border.Resources>
-                                    <ikw:SimpleStackPanel Margin="12,2,12,12" Spacing="8">
+                                    <ikw:SimpleStackPanel>
                                         <TabControl x:Name="PivotEraser"
                                             Style="{StaticResource TabControlPivotStyle}"
                                             ItemContainerStyle="{StaticResource EraserPivotTabItem}"
                                             SelectionChanged="PivotEraser_SelectionChanged">
+                                            <TabItem Header="智能擦">
+                                                <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
+                                                    <TextBlock FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="动态粗细，智能擦除" />
+                                                    <!--  手掌擦除 + 笔尖模式（与面积擦/墨迹擦页同款同处理器，三页签靠重入守卫互同步）  -->
+                                                    <ikw:SimpleStackPanel HorizontalAlignment="Center" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
+                                                        <TextBlock FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="手掌擦除" />
+                                                        <ui:ToggleSwitch x:Name="ToggleSwitchPalmEraseSmart"
+                                                            MinWidth="0"
+                                                            OffContent=""
+                                                            OnContent=""
+                                                            Toggled="ToggleSwitchPalmErase_Toggled" />
+                                                        <TextBlock Margin="10,0,0,0" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="笔尖模式" />
+                                                        <ui:ToggleSwitch x:Name="ToggleSwitchNibModeSmart"
+                                                            MinWidth="0"
+                                                            IsEnabled="False"
+                                                            OffContent=""
+                                                            OnContent=""
+                                                            Toggled="ToggleSwitchNibMode_Toggled" />
+                                                    </ikw:SimpleStackPanel>
+                                                    <!--  灵敏度（低灵敏/中灵敏/高灵敏）：分段选择条，悬停整项变灰、无外边距  -->
+                                                    <ListBox x:Name="EraserSensitivityStrip"
+                                                        Style="{StaticResource TabStripStyle}"
+                                                        ItemContainerStyle="{StaticResource TabStripItemStyle}"
+                                                        SelectionChanged="EraserSensitivityStrip_SelectionChanged">
+                                                        <ListBoxItem Content="低灵敏" />
+                                                        <ListBoxItem Content="中灵敏" />
+                                                        <ListBoxItem Content="高灵敏" />
+                                                    </ListBox>
+                                                    <!--  粗细行（智能擦与面积擦两页签共用同一 EraserSizeSetting，处理器互同步）  -->
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" />
+                                                            <ColumnDefinition />
+                                                            <ColumnDefinition Width="Auto" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="粗细" />
+                                                        <Slider x:Name="SmartEraserSizeSlider"
+                                                            IsMoveToPointEnabled="True"
+                                                            Grid.Column="1"
+                                                            Margin="10,0,0,0"
+                                                            IsSnapToTickEnabled="True"
+                                                            Maximum="30"
+                                                            Minimum="1"
+                                                            TickFrequency="1"
+                                                            TickPlacement="None"
+                                                            Value="10"
+                                                            ValueChanged="EraserSizeSlider_ValueChanged"
+                                                            VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="2" Margin="10,0,0,0" VerticalAlignment="Center" FontSize="14" Foreground="{DynamicResource FloatBarForeground}" Text="{Binding Value, ElementName=SmartEraserSizeSlider, Mode=OneWay}" />
+                                                    </Grid>
+                                                </ikw:SimpleStackPanel>
+                                            </TabItem>
                                             <TabItem Header="面积擦">
-                                                <ikw:SimpleStackPanel Margin="0,4,0,4" Spacing="8">
+                                                <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
                                                     <!--  面积擦提示（照墨迹擦提示同款：单行 4+4，Font 14 居中）  -->
                                                     <TextBlock FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="覆盖笔画，区域擦除" />
                                                     <!--  手掌擦除 + 笔尖模式（照 PenPalette 硬笔页开关行；两页签各一份，靠处理器互同步）  -->
@@ -760,7 +812,7 @@
                                                 </ikw:SimpleStackPanel>
                                             </TabItem>
                                             <TabItem Header="墨迹擦">
-                                                <ikw:SimpleStackPanel Margin="0,4,0,4" Spacing="8">
+                                                <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
                                                     <TextBlock FontSize="14" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource FloatBarForeground}" Text="划过笔画，整笔擦除" />
                                                     <!--  手掌擦除 + 笔尖模式（与面积擦页签同款同处理器，靠重入守卫互同步）  -->
                                                     <ikw:SimpleStackPanel HorizontalAlignment="Center" Orientation="Horizontal" VerticalAlignment="Center" Spacing="4">
@@ -786,6 +838,7 @@
                                         <Border x:Name="ClearInkTrack"
                                             Width="160"
                                             Height="48"
+                                            Margin="0,0,0,12"
                                             HorizontalAlignment="Center"
                                             Background="{DynamicResource FloatBarBackgroundWithoutOpacity}"
                                             BorderBrush="{DynamicResource FloatBarBorderBrush}"

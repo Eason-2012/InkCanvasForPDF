@@ -116,18 +116,25 @@ public sealed class InkToolViewModel : ViewModelBase
     /// <summary>是否强制钢笔光标（仅批注 Ink 模式且开启显示时才 ForceCursor；其余模式保持 WPF 自动光标；激光笔不用钢笔光标）。</summary>
     public bool ForceCursor => ShowPenCursor && ActiveTool == InkToolMode.Pen && InkType != InkPenType.Laser;
 
-    private bool _isStrokeEraser;
+    private int _eraserMode;
 
-    /// <summary>橡皮模式：false=面积擦（EraseByPoint），true=墨迹擦（EraseByStroke）。持久化到 Settings.EraserModeByStrokeSetting（画板/PDF 共享）。</summary>
-    public bool IsStrokeEraser
+    /// <summary>橡皮模式：0=智能擦，1=面积擦（EraseByPoint），2=墨迹擦（EraseByStroke）。前端阶段智能擦行为等同面积擦。</summary>
+    public int EraserMode
     {
-        get => _isStrokeEraser;
+        get => _eraserMode;
         set
         {
-            if (SetField(ref _isStrokeEraser, value))
+            int mode = Math.Clamp(value, 0, 2);
+            if (SetField(ref _eraserMode, mode))
+            {
+                OnPropertyChanged(nameof(IsStrokeEraser));
                 OnPropertyChanged(nameof(EditingMode));
+            }
         }
     }
+
+    /// <summary>是否墨迹擦（整笔擦）：仅模式 2 为 true。</summary>
+    public bool IsStrokeEraser => EraserMode == 2;
 
     /// <summary>页面 InkCanvas 编辑模式（形状模式/视图模式置 None；选择=内建套索，ICA BtnSelect_Click 语义）。</summary>
     public InkCanvasEditingMode EditingMode => ShapeDrawMode != 0

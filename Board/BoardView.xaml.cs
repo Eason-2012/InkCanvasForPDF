@@ -124,13 +124,13 @@ namespace InkCanvasForPDF.Board
         private void ApplyDefaultMenuState()
         {
             var d = Settings.Defaults;
-            Settings.Canvas.LastPenKind = Math.Clamp(d.PenKind, 0, 2);
+            Settings.Canvas.LastPenKind = Math.Clamp(d.PenKind, 0, 3);
             Settings.Canvas.PenWidth = Math.Clamp(d.PenWidth, 0.5, 15);
             Settings.Canvas.HighlighterWidth = Math.Clamp(d.HighlighterWidth, 0.5, 15);
-            Settings.Canvas.LaserWidth = 2.5;
+            Settings.Canvas.LaserWidth = Math.Clamp(d.LaserWidth, 0.5, 15);
             Settings.Canvas.InkWidth = Settings.Canvas.LastPenKind == 2
                 ? Settings.Canvas.HighlighterWidth
-                : Settings.Canvas.PenWidth;
+                : Settings.Canvas.LastPenKind == 3 ? Settings.Canvas.LaserWidth : Settings.Canvas.PenWidth;
             Settings.Canvas.InkAlpha = Math.Clamp(d.HighlighterAlpha, 20, 240);
             Settings.Gesture.IsEnableMultiTouchMode = d.MultiTouch;
             Settings.Gesture.IsEnableTwoFingerZoom = d.TwoFingerZoom;
@@ -138,7 +138,8 @@ namespace InkCanvasForPDF.Board
             Settings.Gesture.IsEnableTwoFingerRotation = d.TwoFingerRotate;
             // 画板橡皮默认值（与 PDF 完全独立）
             Settings.Canvas.EraserSizeSetting = Math.Clamp(d.EraserSize, 1, 30);
-            Settings.Canvas.EraserModeByStrokeSetting = d.EraserMode == 1;
+            Settings.Canvas.EraserModeSetting = Math.Clamp(d.EraserMode, 0, 2);
+            Settings.Canvas.EraserSensitivitySetting = Math.Clamp(d.EraserSensitivity, 0, 2);
             SyncBoardEraserDiameter();
         }
 
@@ -158,11 +159,14 @@ namespace InkCanvasForPDF.Board
             // 粗细/不透明度滑块回读（ICA MW_SettingsToLoad.cs:398-401 同款；粗细滑块显示值 = InkWidth ×2）
             SyncBoardInkControls();
             ApplyBoardPaletteColors();   // 固定色板/光谱中心色/勾标按当前记忆重绘
-            // 橡皮菜单页签/粗细回读（画板自有记忆，与 PDF 完全独立）
-            forcePointEraser = !Settings.Canvas.EraserModeByStrokeSetting;
+            // 橡皮菜单页签/粗细/灵敏度回读（画板自有记忆，与 PDF 完全独立）
+            forcePointEraser = Settings.Canvas.EraserModeSetting != 2;
             _syncingBoardEraser = true;
-            BoardPivotEraser.SelectedIndex = Settings.Canvas.EraserModeByStrokeSetting ? 1 : 0;
-            BoardEraserSizeSlider.Value = InkToolViewModel.SliderFromEraserSize(EraserDiameter);
+            BoardPivotEraser.SelectedIndex = Math.Clamp(Settings.Canvas.EraserModeSetting, 0, 2);
+            double eraserSlider = InkToolViewModel.SliderFromEraserSize(EraserDiameter);
+            BoardEraserSizeSlider.Value = eraserSlider;
+            BoardSmartEraserSizeSlider.Value = eraserSlider;
+            BoardEraserSensitivityStrip.SelectedIndex = Math.Clamp(Settings.Canvas.EraserSensitivitySetting, 0, 2);
             _syncingBoardEraser = false;
         }
 
@@ -176,7 +180,7 @@ namespace InkCanvasForPDF.Board
             Settings.Canvas.PenColor = def.Canvas.PenColor;                       // 画板无默认颜色项：仍按代码默认 5（随画布兜底）
             Settings.Canvas.HighlighterColor = def.Canvas.HighlighterColor;       // 荧光笔默认 103=黄
             Settings.Canvas.LaserColor = def.Canvas.LaserColor;                   // 激光笔默认 1=红
-            Settings.Canvas.LaserWidth = def.Canvas.LaserWidth;                   // 激光笔默认 2.5（滑块 5）
+            Settings.Canvas.LaserWidth = Math.Clamp(Settings.Defaults.LaserWidth, 0.5, 15);   // 激光笔默认粗细取默认选项
 
             if (viewState.TryGetValue("board_pen_kind", out var k1)
                 && int.TryParse(k1, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v1))
@@ -215,12 +219,18 @@ namespace InkCanvasForPDF.Board
                 Settings.Gesture.IsEnableTwoFingerTranslate = k10 == "1";
             if (viewState.TryGetValue("board_gesture_rotate", out var k11))
                 Settings.Gesture.IsEnableTwoFingerRotation = k11 == "1";
-            // 画板橡皮模式/粗细记忆（与 PDF 侧完全独立）
+            // 画板橡皮模式/粗细/灵敏度记忆（与 PDF 侧完全独立）
             if (viewState.TryGetValue("board_eraser_size", out var k12)
                 && int.TryParse(k12, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v12))
                 Settings.Canvas.EraserSizeSetting = Math.Clamp(v12, 1, 30);
-            if (viewState.TryGetValue("board_eraser_bystroke", out var k13))
-                Settings.Canvas.EraserModeByStrokeSetting = k13 == "1";
+            if (viewState.TryGetValue("board_eraser_mode", out var km)
+                && int.TryParse(km, NumberStyles.Integer, CultureInfo.InvariantCulture, out var vMode))
+                Settings.Canvas.EraserModeSetting = Math.Clamp(vMode, 0, 2);
+            else if (viewState.TryGetValue("board_eraser_bystroke", out var k13))
+                Settings.Canvas.EraserModeSetting = k13 == "1" ? 2 : 1;   // 旧文档兼容：0=面积擦、1=墨迹擦
+            if (viewState.TryGetValue("board_eraser_sensitivity", out var ks)
+                && int.TryParse(ks, NumberStyles.Integer, CultureInfo.InvariantCulture, out var vSens))
+                Settings.Canvas.EraserSensitivitySetting = Math.Clamp(vSens, 0, 2);
             SyncBoardEraserDiameter();
 
             // 图形菜单置顶：字段 + 图钉字形（E718=固定 / E77A=自动隐藏）；无文档记忆时用默认选项
