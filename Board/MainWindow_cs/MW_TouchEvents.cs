@@ -79,17 +79,18 @@ namespace InkCanvasForPDF.Board
                 // 尺寸 = 触点接触面积 ÷3（判定仍按触点宽度阈值）；光标与洞同源
                 double footprint = PalmEraseMetrics.GetTouchFootprintSize(e);
                 _palmEraseWidth = footprint;
+                Point palmDown = e.GetTouchPoint(inkCanvas).Position;
                 inkCanvas.EraserShape = new RectangleStylusShape(footprint, InkCircleCursor.EraserBoardHeight(footprint));
                 ConsoleLog.Write("画板手掌擦", $"落掌: 宽={boundWidth:0.#}, 阈值={BoundsWidth}, 多触摸={isInMultiTouchMode}, 洞宽={footprint:0.#}");
                 if (isInMultiTouchMode)
                 {
                     // 多触摸自绘模式 EditingMode 固定 None：切 EraseByPoint 会被模式守卫/后续落指复位打断 →
                     // 改为手动擦（同 PDF 自绘模式）：直接 StrokeCollection.Erase 沿线段插值，不动 EditingMode
-                    Point down = e.GetTouchPoint(inkCanvas).Position;
-                    _boardPalmManualLastPoint[e.TouchDevice.Id] = down;
+                    _boardPalmManualLastPoint[e.TouchDevice.Id] = palmDown;
                     _boardPalmErasing = true;
-                    EraseBoardPalmSegment(down, down, footprint);   // 落掌立即擦一下（按下即擦，不等移动）
+                    EraseBoardPalmSegment(palmDown, palmDown, footprint);   // 落掌立即擦一下（按下即擦，不等移动）
                     ApplyEraserCursor();
+                    ShowPalmEraserVisual(e.TouchDevice.Id, palmDown);
                 }
                 else
                 {
@@ -97,6 +98,7 @@ namespace InkCanvasForPDF.Board
                     TouchDownPointsList[e.TouchDevice.Id] = InkCanvasEditingMode.EraseByPoint;
                     inkCanvas.EditingMode = InkCanvasEditingMode.EraseByPoint;
                     ApplyEraserCursor();   // 已处于 EraseByPoint 时 EditingModeChanged 不触发，显式刷新光标
+                    ShowPalmEraserVisual(e.TouchDevice.Id, palmDown);
                 }
             }
             else
@@ -296,6 +298,7 @@ namespace InkCanvasForPDF.Board
                     _boardPalmNativeDevices.Add(e.TouchDevice.Id);
                     ConsoleLog.Write("画板手掌擦", $"原生落掌: 宽={boundsWidth:0.#}, 阈值={BoundsWidth}, 洞宽={footprint:0.#}");
                     ApplyEraserCursor();
+                    ShowPalmEraserVisual(e.TouchDevice.Id, e.GetTouchPoint(inkCanvas).Position);
                 }
             }
             else
@@ -360,6 +363,7 @@ namespace InkCanvasForPDF.Board
             }
             if (!ended)
                 return;
+            HidePalmEraserVisual(deviceId);
             if (_boardPalmManualLastPoint.Count == 0 && _boardPalmNativeDevices.Count == 0)
             {
                 _boardPalmErasing = false;
@@ -532,6 +536,7 @@ namespace InkCanvasForPDF.Board
                 if (dec.Count >= 2 && forceEraser)
                 {
                     EndSmartEraser();   // 双指手势成立：停止智能擦继续擦（已擦批处理由下方保留/回滚结算）
+                    ResetEraserVisualState();
                     _eraseGestureBatchGuard = true;
                     // 橡皮：≥100ms 的擦除落账保留；<100ms 仍回滚（双指缩放不留痕）
                     long age = _boardFirstTouchDownMs == 0 ? -1 : Environment.TickCount64 - _boardFirstTouchDownMs;

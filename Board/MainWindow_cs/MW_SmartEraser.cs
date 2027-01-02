@@ -3,25 +3,52 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
+using InkCanvasForPDF.Controls;
 using InkCanvasForPDF.Services;
 
 namespace InkCanvasForPDF.Board
 {
-    /// <summary>画板·智能擦（速度橡皮）：接管智能擦模式下的鼠标/手写笔/触摸输入，
-    /// 按当前速度动态直径手动调用 StrokeCollection.Erase（原生 EraseByPoint 落笔锁定 EraserShape 无法变速）。</summary>
+    /// <summary>画板·橡皮（速度橡皮与画布矢量视觉）：智能擦接管输入手动变速擦除；
+    /// 面积擦/智能擦使用空白光标 Cursors.None + EraserBoardVisual 显示黑板擦（不再重建位图光标）。</summary>
     public partial class BoardView
     {
+        private enum BoardEraserPointerKind
+        {
+            None,
+            Mouse,
+            Pen,
+            Touch
+        }
+
         private SmartEraserSession? _smartEraserSession;
         private int? _smartEraserTouchId;
         private bool _smartEraserPointerIsTouch;
-        private double _smartEraseWidth;              // 0=未在智能擦；>0 时光标覆盖宽度（DIP，供 ApplyEraserCursor 使用）
-        private long _smartEraserCursorTick;
-        private double _smartEraserCursorShownWidth;
+        private double _smartEraserDiameterDip;
         private DispatcherTimer? _smartEraserTimer;
+
+        private EraserBoardVisual? _eraserVisual;
+        private Point _eraserVisualPoint;
+        private BoardEraserPointerKind _eraserPointerKind;
+        private int? _eraserVisualTouchId;
+        private readonly System.Collections.Generic.Dictionary<int, Point> _boardPalmVisualPoints = new();
+        private bool _eraserVisualReturning;                 // 智能擦松手后平滑缩回基础粗细
+        private double _eraserVisualReturnDiameterDip;
+        private double _eraserVisualReturnLastTime;
+        private double _eraserVisualReturnStartTime;
+        private const double EraserReturnTauSeconds = 0.12;
+        private const double EraserReturnStopToleranceDip = 0.5;
+        private const double EraserReturnMaxSeconds = 1.5;
 
         private bool IsSmartEraserMode
             => forceEraser && drawingShapeMode == 0 && isLoaded
                && Settings.Canvas.EraserModeSetting == 0;
+
+        /// <summary>面积擦(1)/智能擦(0)显示画布视觉；墨迹擦(2)、手掌擦除、双指手势守卫不显示。</summary>
+        private bool IsEraserVisualActive
+            => forceEraser && drawingShapeMode == 0 && isLoaded
+               && Settings.Canvas.EraserModeSetting != 2
+               && _palmEraseWidth <= 0
+               && !_eraseGestureBatchGuard;
 
         private void InitSmartEraserInput()
         {
@@ -31,18 +58,177 @@ namespace InkCanvasForPDF.Board
             inkCanvas.AddHandler(UIElement.PreviewStylusDownEvent, new StylusDownEventHandler(SmartEraser_StylusDown), true);
             inkCanvas.AddHandler(UIElement.PreviewStylusMoveEvent, new StylusEventHandler(SmartEraser_StylusMove), true);
             inkCanvas.AddHandler(UIElement.PreviewStylusUpEvent, new StylusEventHandler(SmartEraser_StylusUp), true);
+            inkCanvas.AddHandler(UIElement.StylusInAirMoveEvent, new StylusEventHandler(SmartEraser_StylusInAir), true);
+            inkCanvas.AddHandler(UIElement.StylusOutOfRangeEvent, new StylusEventHandler(SmartEraser_StylusOutOfRange), true);
             inkCanvas.AddHandler(UIElement.PreviewTouchDownEvent, new EventHandler<TouchEventArgs>(SmartEraser_TouchDown), true);
             inkCanvas.AddHandler(UIElement.PreviewTouchMoveEvent, new EventHandler<TouchEventArgs>(SmartEraser_TouchMove), true);
             inkCanvas.AddHandler(UIElement.PreviewTouchUpEvent, new EventHandler<TouchEventArgs>(SmartEraser_TouchUp), true);
-            Unloaded += (_, _) => EndSmartEraser();
+            inkCanvas.MouseLeave += SmartEraser_MouseLeave;
+
+            if (EraserVisualLayer != null)
+            {
+                _eraserVisual = new EraserBoardVisual();
+                EraserVisualLayer.Children.Add(_eraserVisual);
+            }
+            Unloaded += (_, _) =>
+            {
+                EndSmartEraser();
+                ResetEraserVisualState();
+            };
+        }
+
+        internal void HideEraserVisual()
+        {
+            CancelEraserVisualReturn();
+            _eraserVisual?.Hide();
+            if (_smartEraserSession == null)
+                _smartEraserTimer?.Stop();
+        }
+
+        private void ResetEraserVisualState()
+        {
+            CancelEraserVisualReturn();
+            _eraserVisual?.Hide();
+            _eraserPointerKind = BoardEraserPointerKind.None;
+            _eraserVisualTouchId = null;
+            _boardPalmVisualPoints.Clear();
+            if (_smartEraserSession == null)
+                _smartEraserTimer?.Stop();
+        }
+
+        private void CancelEraserVisualReturn()
+        {
+            _eraserVisualReturning = false;
+            _eraserVisualReturnDiameterDip = 0;
+        }
+
+        /// <summary>智能擦松手：保留释放瞬间直径，开始平滑缩回基础粗细（由 16ms 定时器推进）。</summary>
+        private void BeginEraserVisualReturn(double releaseDiameterDip)
+        {
+            CancelEraserVisualReturn();
+            double baseDip = Math.Max(1.0, EraserDiameter);
+            if (!double.IsFinite(releaseDiameterDip) || releaseDiameterDip <= 0
+                || Math.Abs(releaseDiameterDip - baseDip) <= EraserReturnStopToleranceDip)
+                return;
+            _eraserVisualReturning = true;
+            _eraserVisualReturnDiameterDip = releaseDiameterDip;
+            double now = SmartEraserClock.NowSeconds;
+            _eraserVisualReturnLastTime = now;
+            _eraserVisualReturnStartTime = now;
+        }
+
+        /// <summary>推进松手缩回动画；返回 true=仍在回弹（定时器保持运行），false=已结束/无需回弹。</summary>
+        private bool AdvanceEraserVisualReturn()
+        {
+            if (!_eraserVisualReturning)
+                return false;
+            if (_eraserVisual == null || !IsEraserVisualActive)
+            {
+                CancelEraserVisualReturn();
+                _eraserVisual?.Hide();
+                return false;
+            }
+            double now = SmartEraserClock.NowSeconds;
+            double dt = Math.Clamp(now - _eraserVisualReturnLastTime, 0.0, 0.05);
+            _eraserVisualReturnLastTime = now;
+            double baseDip = Math.Max(1.0, EraserDiameter);
+            double cur = Math.Max(0.5, _eraserVisualReturnDiameterDip);
+            if (dt > 0)
+            {
+                double factor = 1.0 - Math.Exp(-dt / EraserReturnTauSeconds);
+                cur = Math.Exp(Math.Log(cur) + (Math.Log(baseDip) - Math.Log(cur)) * factor);
+            }
+            _eraserVisualReturnDiameterDip = cur;
+            RefreshEraserVisual();
+            if (Math.Abs(cur - baseDip) <= EraserReturnStopToleranceDip
+                || now - _eraserVisualReturnStartTime >= EraserReturnMaxSeconds)
+            {
+                CancelEraserVisualReturn();
+                RefreshEraserVisual();
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>手掌擦除视觉：记录手掌设备位置并显示（手掌属于面积擦，空白光标 + 画布视觉）。</summary>
+        private void ShowPalmEraserVisual(int deviceId, Point point)
+        {
+            if (_palmEraseWidth <= 0 || !double.IsFinite(point.X) || !double.IsFinite(point.Y))
+                return;
+            _boardPalmVisualPoints[deviceId] = point;
+            _eraserPointerKind = BoardEraserPointerKind.Touch;
+            _eraserVisualTouchId = null;
+            CancelEraserVisualReturn();
+            ShowEraserVisual(point, _palmEraseWidth);
+        }
+
+        private void HidePalmEraserVisual(int deviceId)
+        {
+            _boardPalmVisualPoints.Remove(deviceId);
+            if (_boardPalmVisualPoints.Count > 0 && _palmEraseWidth > 0)
+            {
+                Point last = default;
+                bool has = false;
+                foreach (var kv in _boardPalmVisualPoints)
+                {
+                    last = kv.Value;
+                    has = true;
+                }
+                if (has)
+                {
+                    ShowEraserVisual(last, _palmEraseWidth);
+                    return;
+                }
+            }
+            if (_eraserPointerKind == BoardEraserPointerKind.Touch)
+            {
+                _eraserPointerKind = BoardEraserPointerKind.None;
+                _eraserVisual?.Hide();
+            }
+        }
+
+        /// <summary>显示/更新画板黑板擦视觉（point 为画布坐标，diameterDip 为 DIP 宽度）。</summary>
+        private void ShowEraserVisual(Point point, double? diameterDipOverride = null)
+        {
+            if (_eraserVisual == null || !double.IsFinite(point.X) || !double.IsFinite(point.Y))
+                return;
+            double diameter;
+            if (diameterDipOverride.HasValue)
+                diameter = diameterDipOverride.Value;
+            else if (_smartEraserSession != null && _smartEraserDiameterDip > 0)
+                diameter = _smartEraserDiameterDip;
+            else if (_eraserVisualReturning && _eraserVisualReturnDiameterDip > 0)
+                diameter = _eraserVisualReturnDiameterDip;
+            else
+                diameter = EraserDiameter;
+            if (!double.IsFinite(diameter) || diameter <= 0)
+                return;
+            _eraserVisualPoint = point;
+            _eraserVisual.Update(point, diameter);
+        }
+
+        private void RefreshEraserVisual()
+        {
+            if (_eraserVisual == null)
+                return;
+            if (!IsEraserVisualActive)
+            {
+                CancelEraserVisualReturn();
+                _eraserVisual.Hide();
+                return;
+            }
+            ShowEraserVisual(_eraserVisualPoint);
         }
 
         /// <summary>开始一次智能擦会话（point 为画布坐标）。</summary>
-        private void StartSmartEraser(Point point, bool isTouch)
+        private void StartSmartEraser(Point point, BoardEraserPointerKind pointerKind)
         {
             if (!IsSmartEraserMode || _eraseGestureBatchGuard || _boardPalmErasing)
                 return;
             EndSmartEraser();
+            CancelEraserVisualReturn();
+            _eraserPointerKind = pointerKind;
+            bool isTouch = pointerKind == BoardEraserPointerKind.Touch;
             double baseDip = Math.Max(1.0, EraserDiameter);
             int sensitivity = Math.Clamp(Settings.Canvas.EraserSensitivitySetting, 0, 2);
             var session = new SmartEraserSession(inkCanvas, 1.0);
@@ -50,10 +236,8 @@ namespace InkCanvasForPDF.Board
             _smartEraserSession = session;
             _smartEraserPointerIsTouch = isTouch;
             _smartEraserTouchId = null;
-            _smartEraseWidth = diameter;
-            _smartEraserCursorShownWidth = diameter;
-            _smartEraserCursorTick = Environment.TickCount64;
-            ApplyEraserCursor();
+            _smartEraserDiameterDip = diameter;
+            ShowEraserVisual(point, diameter);
             EnsureSmartEraserTimer();
             _smartEraserTimer!.Start();
             ConsoleLog.Write("智能擦", $"开始: 基础={baseDip:0.#}, 初始={diameter:0.#}, 灵敏度={sensitivity}, 触摸={isTouch}");
@@ -64,20 +248,8 @@ namespace InkCanvasForPDF.Board
             if (_smartEraserSession == null || _eraseGestureBatchGuard)
                 return;
             double diameter = _smartEraserSession.Move(point, SmartEraserClock.NowSeconds);
-            UpdateSmartEraserCursor(diameter);
-        }
-
-        private void UpdateSmartEraserCursor(double diameterDip)
-        {
-            _smartEraseWidth = diameterDip;
-            long now = Environment.TickCount64;
-            if (Math.Abs(diameterDip - _smartEraserCursorShownWidth) < 1.0)
-                return;
-            if (now - _smartEraserCursorTick < 33)
-                return;
-            _smartEraserCursorTick = now;
-            _smartEraserCursorShownWidth = diameterDip;
-            ApplyEraserCursor();
+            _smartEraserDiameterDip = diameter;
+            ShowEraserVisual(point, diameter);
         }
 
         private void EnsureSmartEraserTimer()
@@ -92,25 +264,28 @@ namespace InkCanvasForPDF.Board
         {
             if (_smartEraserSession == null)
             {
+                if (AdvanceEraserVisualReturn())
+                    return;   // 松手缩回动画进行中，保持定时器
                 _smartEraserTimer?.Stop();
                 return;
             }
             double diameter = _smartEraserSession.Advance(SmartEraserClock.NowSeconds);
-            UpdateSmartEraserCursor(diameter);
+            _smartEraserDiameterDip = diameter;
+            RefreshEraserVisual();   // 只改变换矩阵，不重建位图
         }
 
-        /// <summary>结束当前智能擦会话（幂等）：停止定时器、释放捕获、恢复基础光标。</summary>
+        /// <summary>结束当前智能擦会话（幂等）：释放捕获；鼠标/笔松手后保留当前直径并平滑缩回基础粗细，触摸隐藏。</summary>
         private void EndSmartEraser()
         {
             if (_smartEraserSession == null)
                 return;
             var session = _smartEraserSession;
+            var pointerKind = _eraserPointerKind;
+            double releaseDiameter = _smartEraserDiameterDip > 0 ? _smartEraserDiameterDip : session.DiameterDip;
             _smartEraserSession = null;
             _smartEraserTouchId = null;
             _smartEraserPointerIsTouch = false;
-            _smartEraseWidth = 0;
-            _smartEraserCursorShownWidth = 0;
-            _smartEraserTimer?.Stop();
+            _smartEraserDiameterDip = 0;
             session.End();
             try
             {
@@ -120,8 +295,53 @@ namespace InkCanvasForPDF.Board
                     session.Canvas.ReleaseStylusCapture();
             }
             catch { }
-            ApplyEraserCursor();
+            if (pointerKind == BoardEraserPointerKind.Touch)
+            {
+                CancelEraserVisualReturn();
+                _eraserPointerKind = BoardEraserPointerKind.None;
+                _eraserVisualTouchId = null;
+                _eraserVisual?.Hide();
+                _smartEraserTimer?.Stop();
+            }
+            else if (pointerKind is BoardEraserPointerKind.Mouse or BoardEraserPointerKind.Pen)
+            {
+                BeginEraserVisualReturn(releaseDiameter);
+                if (_eraserVisualReturning)
+                {
+                    EnsureSmartEraserTimer();
+                    _smartEraserTimer!.Start();
+                }
+                else
+                {
+                    _smartEraserTimer?.Stop();
+                }
+                RefreshEraserVisual();   // 回弹中显示过渡直径；已到基础则直接显示基础
+            }
+            else
+            {
+                CancelEraserVisualReturn();
+                _eraserVisual?.Hide();
+                _smartEraserTimer?.Stop();
+            }
             ConsoleLog.Write("智能擦", "结束");
+        }
+
+        private void EndSmartEraserTouchIfMatch(int deviceId)
+        {
+            if (_smartEraserSession != null && _smartEraserPointerIsTouch && _smartEraserTouchId == deviceId)
+            {
+                EndSmartEraser();
+                FlushEraseBatch();
+            }
+            if (_eraserVisualTouchId == deviceId)
+            {
+                _eraserVisualTouchId = null;
+                if (_eraserPointerKind == BoardEraserPointerKind.Touch)
+                {
+                    _eraserPointerKind = BoardEraserPointerKind.None;
+                    _eraserVisual?.Hide();
+                }
+            }
         }
 
         private static bool IsPenStylus(StylusEventArgs e)
@@ -129,20 +349,49 @@ namespace InkCanvasForPDF.Board
 
         private void SmartEraser_MouseDown(object sender, MouseButtonEventArgs e)
         {
-            if (!IsSmartEraserMode || _eraseGestureBatchGuard || _smartEraserSession != null)
+            if (!isLoaded || _eraseGestureBatchGuard || _palmEraseWidth > 0
+                || e.ChangedButton != MouseButton.Left || e.StylusDevice != null)
                 return;
-            if (e.ChangedButton != MouseButton.Left || e.StylusDevice != null)
+            if (!IsSmartEraserMode)
+            {
+                if (IsEraserVisualActive && _smartEraserSession == null)
+                {
+                    _eraserPointerKind = BoardEraserPointerKind.Mouse;
+                    ShowEraserVisual(e.GetPosition(inkCanvas));
+                }
                 return;
-            StartSmartEraser(e.GetPosition(inkCanvas), isTouch: false);
+            }
+            if (_smartEraserSession != null)
+                return;
+            StartSmartEraser(e.GetPosition(inkCanvas), BoardEraserPointerKind.Mouse);
             if (_smartEraserSession != null)
                 inkCanvas.CaptureMouse();
         }
 
         private void SmartEraser_MouseMove(object sender, MouseEventArgs e)
         {
-            if (_smartEraserSession == null || _smartEraserPointerIsTouch || e.StylusDevice != null)
+            if (e.StylusDevice != null || _palmEraseWidth > 0)
                 return;
-            MoveSmartEraser(e.GetPosition(inkCanvas));
+            if (_smartEraserSession != null)
+            {
+                if (_smartEraserPointerIsTouch)
+                    return;
+                MoveSmartEraser(e.GetPosition(inkCanvas));
+                return;
+            }
+            if (!IsEraserVisualActive)
+            {
+                if (_eraserPointerKind == BoardEraserPointerKind.Mouse)
+                {
+                    _eraserPointerKind = BoardEraserPointerKind.None;
+                    HideEraserVisual();
+                }
+                return;
+            }
+            if (_eraserPointerKind is BoardEraserPointerKind.Pen or BoardEraserPointerKind.Touch)
+                return;
+            _eraserPointerKind = BoardEraserPointerKind.Mouse;
+            ShowEraserVisual(e.GetPosition(inkCanvas));
         }
 
         private void SmartEraser_MouseUp(object sender, MouseButtonEventArgs e)
@@ -153,60 +402,151 @@ namespace InkCanvasForPDF.Board
             FlushEraseBatch();
         }
 
+        private void SmartEraser_MouseLeave(object sender, MouseEventArgs e)
+        {
+            if (e.StylusDevice != null || _palmEraseWidth > 0)
+                return;
+            if (_eraserPointerKind != BoardEraserPointerKind.Mouse || _smartEraserSession != null)
+                return;
+            _eraserPointerKind = BoardEraserPointerKind.None;
+            HideEraserVisual();
+        }
+
         private void SmartEraser_StylusDown(object sender, StylusDownEventArgs e)
         {
-            if (!IsSmartEraserMode || _eraseGestureBatchGuard || !IsPenStylus(e))
+            if (!isLoaded || _eraseGestureBatchGuard || _palmEraseWidth > 0 || !IsPenStylus(e))
                 return;
-            StartSmartEraser(e.GetPosition(inkCanvas), isTouch: false);
-            if (_smartEraserSession != null)
+            Point pt = e.GetPosition(inkCanvas);
+            if (IsSmartEraserMode)
             {
-                try { inkCanvas.CaptureStylus(); } catch { }
+                if (_smartEraserSession != null)
+                    return;
+                StartSmartEraser(pt, BoardEraserPointerKind.Pen);
+                if (_smartEraserSession != null)
+                {
+                    try { inkCanvas.CaptureStylus(); } catch { }
+                }
+            }
+            else if (IsEraserVisualActive && _smartEraserSession == null)
+            {
+                _eraserPointerKind = BoardEraserPointerKind.Pen;
+                ShowEraserVisual(pt);
             }
         }
 
         private void SmartEraser_StylusMove(object? sender, StylusEventArgs e)
         {
-            if (_smartEraserSession == null || _smartEraserPointerIsTouch || !IsPenStylus(e))
+            if (!IsPenStylus(e) || _palmEraseWidth > 0)
                 return;
-            MoveSmartEraser(e.GetPosition(inkCanvas));
+            Point pt = e.GetPosition(inkCanvas);
+            if (_smartEraserSession != null)
+            {
+                if (_smartEraserPointerIsTouch)
+                    return;
+                _eraserPointerKind = BoardEraserPointerKind.Pen;
+                MoveSmartEraser(pt);
+                return;
+            }
+            if (IsEraserVisualActive)
+            {
+                _eraserPointerKind = BoardEraserPointerKind.Pen;
+                ShowEraserVisual(pt);
+            }
         }
 
         private void SmartEraser_StylusUp(object? sender, StylusEventArgs e)
         {
-            if (_smartEraserSession == null || _smartEraserPointerIsTouch || !IsPenStylus(e))
+            if (!IsPenStylus(e) || _palmEraseWidth > 0 || _smartEraserSession == null || _smartEraserPointerIsTouch)
                 return;
             EndSmartEraser();
             FlushEraseBatch();
+        }
+
+        private void SmartEraser_StylusInAir(object? sender, StylusEventArgs e)
+        {
+            if (!IsPenStylus(e) || _palmEraseWidth > 0)
+                return;
+            if (!IsEraserVisualActive)
+            {
+                if (_eraserPointerKind == BoardEraserPointerKind.Pen && _smartEraserSession == null)
+                {
+                    _eraserPointerKind = BoardEraserPointerKind.None;
+                    HideEraserVisual();
+                }
+                return;
+            }
+            if (_smartEraserSession != null)
+                return;
+            _eraserPointerKind = BoardEraserPointerKind.Pen;
+            ShowEraserVisual(e.GetPosition(inkCanvas));
+        }
+
+        private void SmartEraser_StylusOutOfRange(object? sender, StylusEventArgs e)
+        {
+            if (!IsPenStylus(e) || _smartEraserSession != null || _palmEraseWidth > 0)
+                return;
+            if (_eraserPointerKind != BoardEraserPointerKind.Pen)
+                return;
+            _eraserPointerKind = BoardEraserPointerKind.None;
+            HideEraserVisual();
         }
 
         private void SmartEraser_TouchDown(object? sender, TouchEventArgs e)
         {
-            if (!IsSmartEraserMode || _eraseGestureBatchGuard || _boardPalmErasing)
+            if (!isLoaded || _eraseGestureBatchGuard || _boardPalmErasing || e.TouchDevice == null)
                 return;
-            if (dec.Count != 1 || _smartEraserSession != null || e.TouchDevice == null)
+            if (!IsEraserVisualActive || _smartEraserSession != null || dec.Count != 1)
                 return;
-            StartSmartEraser(e.GetTouchPoint(inkCanvas).Position, isTouch: true);
-            if (_smartEraserSession != null)
-                _smartEraserTouchId = e.TouchDevice.Id;
+            Point pt = e.GetTouchPoint(inkCanvas).Position;
+            if (Settings.Canvas.EraserModeSetting == 0)
+            {
+                StartSmartEraser(pt, BoardEraserPointerKind.Touch);
+                if (_smartEraserSession != null)
+                {
+                    _smartEraserTouchId = e.TouchDevice.Id;
+                    _eraserVisualTouchId = e.TouchDevice.Id;
+                }
+            }
+            else if (Settings.Canvas.EraserModeSetting == 1)
+            {
+                if (_eraserPointerKind == BoardEraserPointerKind.Touch && _eraserVisualTouchId != null)
+                    return;
+                _eraserPointerKind = BoardEraserPointerKind.Touch;
+                _eraserVisualTouchId = e.TouchDevice.Id;
+                ShowEraserVisual(pt);
+            }
         }
 
         private void SmartEraser_TouchMove(object? sender, TouchEventArgs e)
         {
-            if (_smartEraserSession == null || !_smartEraserPointerIsTouch || _eraseGestureBatchGuard)
+            if (e.TouchDevice == null)
                 return;
-            if (_smartEraserTouchId != e.TouchDevice?.Id)
+            int touchId = e.TouchDevice.Id;
+            if (_palmEraseWidth > 0
+                && (_boardPalmManualLastPoint.ContainsKey(touchId) || _boardPalmNativeDevices.Contains(touchId)))
+            {
+                ShowPalmEraserVisual(touchId, e.GetTouchPoint(inkCanvas).Position);
                 return;
-            MoveSmartEraser(e.GetTouchPoint(inkCanvas).Position);
+            }
+            if (_eraserVisualTouchId != touchId)
+                return;
+            if (!IsEraserVisualActive)
+            {
+                HideEraserVisual();
+                return;
+            }
+            Point pt = e.GetTouchPoint(inkCanvas).Position;
+            if (_smartEraserSession != null && _smartEraserPointerIsTouch)
+                MoveSmartEraser(pt);
+            else if (Settings.Canvas.EraserModeSetting == 1)
+                ShowEraserVisual(pt);
         }
 
         private void SmartEraser_TouchUp(object? sender, TouchEventArgs e)
         {
-            if (_smartEraserSession == null || !_smartEraserPointerIsTouch)
+            if (e.TouchDevice == null)
                 return;
-            if (_smartEraserTouchId != e.TouchDevice?.Id)
-                return;
-            EndSmartEraser();
-            FlushEraseBatch();
+            EndSmartEraserTouchIfMatch(e.TouchDevice.Id);
         }
     }
 }

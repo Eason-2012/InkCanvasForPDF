@@ -2370,5 +2370,7 @@
             Visibility="Collapsed" />
         <Border x:Name="BtnPPTSlideShowEnd" Visibility="Collapsed" />
         <Grid x:Name="GridNotifications" Visibility="Collapsed" />
+        <!--  画布矢量橡皮视觉层（面积擦/智能擦用空白光标 + 本层 EraserBoardVisual 显示橡皮，不参与命中）  -->
+        <Canvas x:Name="EraserVisualLayer" IsHitTestVisible="False" Panel.ZIndex="100" />
     </Grid>
 </UserControl>

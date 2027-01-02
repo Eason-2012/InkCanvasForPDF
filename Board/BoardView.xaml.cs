@@ -486,9 +486,7 @@ namespace InkCanvasForPDF.Board
         /// <summary>按当前开关与编辑模式重放光标（设置变更即时生效）。</summary>
         public void ApplyPenCursor() => ApplyInkCursor();
 
-        private InkCircleCursor? _eraserCursor;        // 黑板擦光标缓存（尺寸没变则复用）
-        private double _eraserCursorWidth = -1;
-        private double _palmEraseWidth;                // 手掌擦除洞宽（屏幕 DIP，0 = 未在手掌擦除；光标与洞等大）
+        private double _palmEraseWidth;                // 手掌擦除洞宽（屏幕 DIP，0 = 未在手掌擦除；视觉对象与洞等大）
 
         private InkCircleCursor? _penTipCursor;        // 笔尖光标缓存（宽/高/矩形/旋转/颜色变化才重建）
         private double _penTipWidth = -1, _penTipHeight = -1;
@@ -522,12 +520,15 @@ namespace InkCanvasForPDF.Board
                 return;
             }
 
-            bool smartEraserMode = forceEraser && drawingShapeMode == 0 && Settings.Canvas.EraserModeSetting == 0;
-            if ((inkCanvas.EditingMode == InkCanvasEditingMode.EraseByPoint || smartEraserMode) && _eraserCursor != null)
+            // 优先级：手掌擦除（属于面积擦）与面积擦/智能擦都用空白光标 + 画布 EraserBoardVisual；
+            // 墨迹擦/选择/形状交还内置 Pen。
+            bool eraserBlankCursor = _palmEraseWidth > 0
+                || (forceEraser && drawingShapeMode == 0 && Settings.Canvas.EraserModeSetting != 2);
+            if (eraserBlankCursor)
             {
-                inkCanvas.ForceCursor = false;   // 黑板擦交给 UseCustomCursor + Cursor
-                inkCanvas.UseCustomCursor = true;   // UseCustomCursor=true 时 InkCanvas 不再拦截 QueryCursor
-                inkCanvas.Cursor = _eraserCursor.Cursor;
+                inkCanvas.ForceCursor = false;
+                inkCanvas.UseCustomCursor = true;
+                inkCanvas.Cursor = Cursors.None;   // 空白光标：橡皮/手掌擦外观由画布内 EraserBoardVisual 绘制
             }
             else
             {
@@ -576,30 +577,8 @@ namespace InkCanvasForPDF.Board
             }
         }
 
-        /// <summary>按 EraserDiameter 重建黑板擦光标并按当前工具应用：面积擦显示自定义黑板擦（38:56，
-        /// 与 PDF 批注侧同款），其余工具由 ApplyInkCursor 统一决定。橡皮粗细设置变化时由 MainWindow 调用。
-        /// 手掌擦除期间宽 = 手掌接触面积算出的洞（与洞严格等大），不按橡皮粗细。</summary>
-        public void ApplyEraserCursor()
-        {
-            double width = _palmEraseWidth > 0 ? _palmEraseWidth
-                : _smartEraseWidth > 0 ? _smartEraseWidth
-                : EraserDiameter;
-            // 直径变化 ≥1 DIP 才重建（亚像素差异不可见，避免每次落掌重建位图）
-            if (_eraserCursor == null || Math.Abs(_eraserCursorWidth - width) >= 1.0)
-            {
-                double dpi = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-                var created = InkCircleCursor.CreateEraserBoard(width, dpi);
-                if (created != null)
-                {
-                    var old = _eraserCursor;
-                    _eraserCursor = created;   // 先赋新再释放旧：避免销毁仍被画布引用的光标句柄
-                    _eraserCursorWidth = width;
-                    old?.Dispose();
-                }
-            }
-
-            ApplyInkCursor();   // 光标应用统一由 ApplyInkCursor 决定（含笔模式自定义笔尖光标）
-        }
+        /// <summary>按当前工具刷新光标（黑板擦位图已全部改为空白光标 + 画布 EraserBoardVisual，这里只需统一分流）。</summary>
+        public void ApplyEraserCursor() => ApplyInkCursor();
 
         /// <summary>橡皮粗细变化时按 EraserDiameter 重建面积擦 EraserShape（光标由 ApplyEraserCursor 同步；
         /// 仅面积擦激活时应用，墨迹擦保持 5×5，与 EraserIcon_Click / ApplyBoardEraserMode 同款 38:56 黑板擦矩形）。</summary>

@@ -117,6 +117,7 @@ namespace InkCanvasForPDF.Board
         private void ApplyBoardEraserMode()
         {
             EndSmartEraser();
+            ResetEraserVisualState();
             forceEraser = true;
             drawingShapeMode = 0;
             // 单一真源 = 画板自身的 EraserModeSetting：应用前重新对齐 forcePointEraser，

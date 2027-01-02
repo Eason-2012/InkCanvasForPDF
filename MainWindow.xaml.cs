@@ -115,7 +115,7 @@ public partial class MainWindow : Window
     private bool _inkCursorIsRect;                                                          // 当前光标是否矩形笔尖（缓存键之一）
     private double _inkCursorRotateDeg;                                                     // 当前光标斜置角（0=不斜，缓存键之一）
     private Color _inkCursorColor;                                                          // 当前光标颜色（缓存键之一：换色/荧光笔 alpha 变化立即重建）
-    private bool _inkCursorIsEraser;                                                        // 当前光标是否橡皮样式（缓存键之一）
+
 
     public MainWindow()
     {
@@ -126,6 +126,8 @@ public partial class MainWindow : Window
         {
             InkBar.CloseMenusOnDeactivate();
             Board.CloseMenusOnDeactivate();
+            HideEraserVisual();          // 失焦隐藏画布矢量橡皮视觉
+            Board.HideEraserVisual();
         };
         // 墨迹纠正引擎（识别后端 WinRT）。字段初始化器不能引用实例字段，故在构造函数内装配。
         _inkToShape = new InkToShapeEngine(() => _viewModel.InkTool.DrawingAttributes, ApplyShapeReplacement);
@@ -441,6 +443,7 @@ public partial class MainWindow : Window
         _pageStylusUpHandler = new StylusEventHandler(PageCanvas_StylusUp);
         _pageStylusDownHandler = new StylusDownEventHandler(PageCanvas_StylusDown);
         InitSmartEraserHandlers();
+        InitEraserVisualHandlers();
         // 三个入口统一挂祖先 ScrollViewer：停墨释放触摸捕获后归属会变，只有祖先的隧道事件在任何归属下都能收到。
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler, true);
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchMoveEvent, _pdfTouchMoveHandler, true);
@@ -498,6 +501,7 @@ public partial class MainWindow : Window
             if (e.PropertyName == nameof(InkToolViewModel.ActiveTool))
             {
                 EndSmartEraser();   // 工具切换：先结束智能擦会话并恢复基础光标
+                ResetEraserVisual();   // 隐藏画布矢量橡皮视觉并清指针状态
                 ExitTempMultiFingerMode();   // 工具切换：临时多指书写立即退出（清标志/停计时/恢复绑定）
                 if (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser)
                     UpdateEraserShapes();
@@ -549,6 +553,7 @@ public partial class MainWindow : Window
             else if (e.PropertyName == nameof(InkToolViewModel.EditingMode))
             {
                 EndSmartEraser();   // 橡皮模式切换：结束旧会话
+                ResetEraserVisual();
                 UpdateEraserShapes();
                 // 确定性同步页面画布 EditingMode（不依赖绑定时序/完整性：个别页绑定被摘后脱钩时也能立即生效）
                 SyncPageEditingModes();
@@ -1275,7 +1280,10 @@ public partial class MainWindow : Window
             RestoreSuppressedInk();
         _pdfActiveTouchIds[e.TouchDevice.Id] = e.TouchDevice;
         if (_pdfActiveTouchIds.Count > 1)
+        {
             EndSmartEraser();   // 第二指落下：停止智能擦继续擦（已擦批处理由下方保留/回滚结算）
+            ResetEraserVisual();
+        }
         if (_pdfActiveTouchIds.Count == 1)
         {
             _tempMultiFingerExitTimer?.Stop();   // 有手指重新落下：取消 1s 切回手势计时
@@ -1378,6 +1386,11 @@ public partial class MainWindow : Window
             Point last = _palmManualEraseLastPoint.TryGetValue(e.TouchDevice.Id, out var l) ? l : p;
             _palmManualEraseLastPoint[e.TouchDevice.Id] = p;
             ErasePalmSegment(palmCanvas, last, p, _palmEraseScreenSize / _viewModel.DisplayScale);
+            ShowPalmEraserVisual(e.TouchDevice.Id, palmCanvas, p);
+        }
+        else if (_palmNativeEraseDevices.TryGetValue(e.TouchDevice.Id, out var nativePalmCanvas))
+        {
+            ShowPalmEraserVisual(e.TouchDevice.Id, nativePalmCanvas, e.GetTouchPoint(nativePalmCanvas).Position);
         }
         if (!_pdfTouchPoints.ContainsKey(e.TouchDevice.Id))
             return;
@@ -1871,6 +1884,8 @@ public partial class MainWindow : Window
             inkCanvas.AddHandler(UIElement.StylusDownEvent, _pageStylusDownHandler, true);
         }
         AttachSmartEraserHandlers(inkCanvas);
+        CreateEraserVisualForCanvas(inkCanvas);
+        AttachEraserVisualHandlers(inkCanvas);
         // 触摸捕获丢失兜底：Up 可能收不到，残留 id 会让后续 100ms 判定恒 false
         inkCanvas.LostTouchCapture -= PageCanvas_LostTouchCapture;
         inkCanvas.LostTouchCapture += PageCanvas_LostTouchCapture;
@@ -2116,6 +2131,10 @@ public partial class MainWindow : Window
         DetachSmartEraserHandlers(pageCanvas);
         if (ReferenceEquals(_smartEraserCanvas, pageCanvas))
             EndSmartEraser();
+        DetachEraserVisualHandlers(pageCanvas);
+        if (ReferenceEquals(_eraserVisualCanvas, pageCanvas))
+            ResetEraserVisual();
+        RemoveEraserVisualForCanvas(pageCanvas);
         pageCanvas.LostTouchCapture -= PageCanvas_LostTouchCapture;
     }
 
@@ -2269,72 +2288,87 @@ public partial class MainWindow : Window
     /// "开画笔光标的批注"与浏览模式保持 WPF 内置。
     /// 手掌擦除期间光标直径 = 手掌接触面积算出的擦除洞（与洞严格等大），不再用橡皮粗细。
     /// EraserShape / DrawingAttributes / ForceCursor 等粗细逻辑零改动。</summary>
+    /// <summary>面积擦/智能擦工具（非墨迹擦）画布使用空白光标。</summary>
+    private bool IsPointEraserCursorMode
+        => _viewModel.InkTool.ActiveTool == InkToolMode.Eraser
+           && _viewModel.InkTool.ShapeDrawMode == 0
+           && _viewModel.InkTool.EraserMode != 2;
+
+    /// <summary>画布是否使用空白光标：工具橡皮的面积擦/智能擦，或正在手掌擦除的画布；其余画布正常光标。
+    /// 橡皮外观由画布内 EraserBoardVisual 绘制（含手掌擦除）。</summary>
+    private bool IsBlankCursorCanvas(InkCanvas canvas)
+        => IsPointEraserCursorMode || _palmEraseCanvases.Contains(canvas);
+
     private void UpdateInkCursor()
     {
-        bool? custom = EnsureInkCursor();
-        if (custom == null)
-            return;   // 光标位图创建失败：保持现状
+        bool ensureTried = false;
+        bool? custom = null;
         foreach (var canvas in _pageInkCanvases)
+        {
+            if (IsBlankCursorCanvas(canvas))
+            {
+                AssignBlankCursor(canvas);
+                continue;
+            }
+            if (!ensureTried)
+            {
+                custom = EnsureInkCursor();
+                ensureTried = true;
+            }
+            if (custom == null)
+                continue;   // 光标位图创建失败：保持现状
             AssignInkCursor(canvas, custom.Value);
+        }
     }
 
     /// <summary>把光标应用到单个页面画布（新挂载画布只应用自己，不遍历全部画布）。</summary>
     private void ApplyInkCursorTo(InkCanvas canvas)
     {
+        if (IsBlankCursorCanvas(canvas))
+        {
+            AssignBlankCursor(canvas);
+            return;
+        }
         bool? custom = EnsureInkCursor();
         if (custom == null)
             return;
         AssignInkCursor(canvas, custom.Value);
     }
 
-    /// <summary>按当前工具准备光标位图。返回 true=使用自定义光标，false=交还 WPF 内置，null=创建失败（调用方不改画布）。</summary>
+    private static void AssignBlankCursor(InkCanvas canvas)
+    {
+        canvas.UseCustomCursor = true;
+        canvas.Cursor = Cursors.None;
+    }
+
+    /// <summary>按当前工具准备光标位图。返回 true=使用自定义光标，false=交还 WPF 内置，null=创建失败（调用方不改画布）。
+    /// 黑板擦改走空白光标 + 画布视觉对象，这里只保留笔尖自定义光标。</summary>
     private bool? EnsureInkCursor()
     {
         var tool = _viewModel.InkTool.ActiveTool;
-        // 面积擦与手掌擦除中都用黑板擦自定义光标（尺寸=擦除洞）；墨迹擦参考 ICA：不设任何自定义光标，
-        // 交还 XAML 默认（Cursor="Pen" + ForceCursor=false，与 ICA 擦除模式配置一致）
-        bool palmErasing = _palmEraseCanvases.Count > 0;
-        bool customEraser = palmErasing || (tool == InkToolMode.Eraser && !_viewModel.InkTool.IsStrokeEraser);
-        double w, h;
-        bool isRect = false;
-        double rotateDeg = 0;
-        if (customEraser)
+        if (tool != InkToolMode.Pen || _viewModel.InkTool.InkType == InkPenType.Laser || _viewModel.InkTool.ShowPenCursor)
         {
-            // 屏幕擦除宽：手掌擦除 = 手掌洞；智能擦会话 = 当前动态直径；否则面积擦基础 EraserSize
-            double diameter = palmErasing && _palmEraseScreenSize > 0 ? _palmEraseScreenSize
-                : _smartEraserScreenDiameter > 0 ? _smartEraserScreenDiameter
-                : _viewModel.InkTool.EraserSize;
-            w = h = diameter;
-        }
-        else if (tool == InkToolMode.Pen && _viewModel.InkTool.InkType != InkPenType.Laser && !_viewModel.InkTool.ShowPenCursor)
-        {
-            // 笔尖屏幕尺寸 = DA 宽高 × 整层 DisplayScale；光标与笔尖同形（荧光笔竖长方形 / 毛笔斜椭圆 / 普通圆点）
-            var da = _viewModel.InkTool.DrawingAttributes;
-            w = da.Width * _viewModel.DisplayScale;
-            h = da.Height * _viewModel.DisplayScale;
-            isRect = da.StylusTip == StylusTip.Rectangle;
-            rotateDeg = da.StylusTipTransform.IsIdentity ? 0 : InkToolViewModel.BrushTipAngleDeg;
-            if (!isRect && rotateDeg != 0)
-                w *= InkToolViewModel.BrushTipSquash;   // 斜椭圆：圆点先横向压扁再旋转（与笔尖变换同序）
-        }
-        else
-        {
-            // 开画笔光标的批注（Cursor="Pen" + ForceCursor，保持现状）、墨迹擦与浏览模式：交还 WPF 内置光标
+            // 开画笔光标的批注（Cursor="Pen" + ForceCursor，保持现状）、墨迹擦/浏览/选择等：交还 WPF 内置光标
             return false;
         }
 
+        // 笔尖屏幕尺寸 = DA 宽高 × 整层 DisplayScale；光标与笔尖同形（荧光笔竖长方形 / 毛笔斜椭圆 / 普通圆点）
+        var da = _viewModel.InkTool.DrawingAttributes;
+        double w = da.Width * _viewModel.DisplayScale;
+        double h = da.Height * _viewModel.DisplayScale;
+        bool isRect = da.StylusTip == StylusTip.Rectangle;
+        double rotateDeg = da.StylusTipTransform.IsIdentity ? 0 : InkToolViewModel.BrushTipAngleDeg;
+        if (!isRect && rotateDeg != 0)
+            w *= InkToolViewModel.BrushTipSquash;   // 斜椭圆：圆点先横向压扁再旋转（与笔尖变换同序）
+
         // 光标尺寸严格跟随笔迹（不设最小下限）；上限 256 DIP 由 InkCircleCursor.Create 等比处理
-        bool isEraser = customEraser;
-        var color = isEraser ? Colors.White : _viewModel.InkTool.DrawingAttributes.Color;
-        // 宽或高变化 ≥1 DIP 或 形状/旋转/颜色/样式变化 就重建（亚像素差异不可见，避免每次落掌重建位图）
+        var color = da.Color;
+        // 宽或高变化 ≥1 DIP 或 形状/旋转/颜色变化 就重建（亚像素差异不可见）
         if (_inkCursor == null || Math.Abs(_inkCursorWidth - w) >= 1.0 || Math.Abs(_inkCursorHeight - h) >= 1.0 ||
-            _inkCursorIsRect != isRect || _inkCursorRotateDeg != rotateDeg ||
-            _inkCursorColor != color || _inkCursorIsEraser != isEraser)
+            _inkCursorIsRect != isRect || _inkCursorRotateDeg != rotateDeg || _inkCursorColor != color)
         {
             double dpi = PresentationSource.FromVisual(this)?.CompositionTarget?.TransformToDevice.M11 ?? 1.0;
-            var created = isEraser
-                ? InkCircleCursor.CreateEraserBoard(w, dpi)                           // 黑板擦位图（38:56）= 擦除矩形
-                : InkCircleCursor.CreatePenTip(w, h, dpi, color, isRect, rotateDeg);  // 与笔尖同形同色（荧光笔 alpha 原样）
+            var created = InkCircleCursor.CreatePenTip(w, h, dpi, color, isRect, rotateDeg);
             if (created == null)
                 return null;
             var old = _inkCursor;
@@ -2344,7 +2378,6 @@ public partial class MainWindow : Window
             _inkCursorIsRect = isRect;
             _inkCursorRotateDeg = rotateDeg;
             _inkCursorColor = color;
-            _inkCursorIsEraser = isEraser;
             old?.Dispose();
         }
         return true;
@@ -2387,6 +2420,7 @@ public partial class MainWindow : Window
             UntrackStrokeCollection(strokes);
         _strokePage.Clear();   // 与 _trackedStrokePages 同步清（换文档防串页）
         EndSmartEraser();
+        ResetEraserVisual();
         AddedStroke = null;
         ReplacedStroke = null;
         _eraseTargetStrokes = null;
@@ -2680,7 +2714,7 @@ public partial class MainWindow : Window
         if (IsSmartEraserActive && !_inkGestureSuppressed && _smartEraserSession == null
             && e.ChangedButton == MouseButton.Left && e.StylusDevice == null)
         {
-            StartSmartEraser(inkCanvas, e.GetPosition(inkCanvas), isTouch: false);
+            StartSmartEraser(inkCanvas, e.GetPosition(inkCanvas), EraserPointerKind.Mouse);
             if (_smartEraserSession != null)
                 inkCanvas.CaptureMouse();
             return;
@@ -2752,7 +2786,8 @@ public partial class MainWindow : Window
             _palmManualEraseLastPoint[e.TouchDevice.Id] = p;
             ErasePalmSegment(canvas, p, p, size);   // 落点立即擦一下（按下即擦，不等移动）
             _palmEraseCanvases.Add(canvas);
-            UpdateInkCursor();   // 手掌擦除期间光标切为橡皮（尺寸=手掌洞），抬手/卸载恢复
+            UpdateInkCursor();   // 手掌擦除期间画布用空白光标（尺寸=手掌洞由视觉对象绘制），抬手/卸载恢复
+            ShowPalmEraserVisual(e.TouchDevice.Id, canvas, p);
             return;
         }
 
@@ -2766,7 +2801,8 @@ public partial class MainWindow : Window
 
         _palmNativeEraseDevices[e.TouchDevice.Id] = canvas;
         _palmEraseCanvases.Add(canvas);
-        UpdateInkCursor();   // 手掌擦除期间光标切为橡皮（尺寸=手掌洞），抬手/卸载恢复
+        UpdateInkCursor();   // 手掌擦除期间画布用空白光标（尺寸=手掌洞由视觉对象绘制），抬手/卸载恢复
+        ShowPalmEraserVisual(e.TouchDevice.Id, canvas, e.GetTouchPoint(canvas).Position);
     }
 
     /// <summary>结束某设备的手掌擦除（幂等）：清映射、按需恢复 EditingMode 与光标、提交擦除批次。
@@ -2802,6 +2838,9 @@ public partial class MainWindow : Window
         if (_palmEraseCanvases.Count == 0)
             _palmEraseScreenSize = 0;   // 洞宽归零，光标按当前工具恢复
         UpdateInkCursor();
+        HidePalmEraserVisual(deviceId);
+        if (_palmEraseCanvases.Count == 0)
+            _palmVisualDevices.Clear();
     }
 
     /// <summary>该画布已无任何手掌在擦时移出擦除集合；返回是否真的移除。</summary>
@@ -2899,13 +2938,22 @@ public partial class MainWindow : Window
     {
         if (!_inkGestureSuppressed)
             CloseGestureCommitWindow();
-        if (sender is InkCanvas canvas && IsSmartEraserActive && !_inkGestureSuppressed
-            && e.StylusDevice != null && e.StylusDevice.TabletDevice?.Type != TabletDeviceType.Touch)
+        if (sender is InkCanvas canvas && e.StylusDevice != null
+            && e.StylusDevice.TabletDevice?.Type != TabletDeviceType.Touch)
         {
-            StartSmartEraser(canvas, e.GetPosition(canvas), isTouch: false);
-            if (_smartEraserSession != null)
+            if (IsSmartEraserActive && !_inkGestureSuppressed && _smartEraserSession == null)
             {
-                try { canvas.CaptureStylus(); } catch { }
+                StartSmartEraser(canvas, e.GetPosition(canvas), EraserPointerKind.Pen);
+                if (_smartEraserSession != null)
+                {
+                    try { canvas.CaptureStylus(); } catch { }
+                }
+            }
+            else if (IsEraserVisualActive && _smartEraserSession == null)
+            {
+                // 面积擦：笔接触时更新视觉位置（擦除本身仍由原生 EraseByPoint 处理）
+                _eraserVisualPointerKind = EraserPointerKind.Pen;
+                ShowEraserVisual(canvas, e.GetPosition(canvas));
             }
         }
     }

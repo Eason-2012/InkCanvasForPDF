@@ -61,43 +61,39 @@ internal sealed class InkCircleCursor : IDisposable
         return created;
     }
 
-    /// <summary>黑板擦光标：米白圆角矩形 + 灰描边 + 双竖条纹（38:56，自行绘制），
-    /// 宽 = 擦除宽、高 = 宽 × 56/38，可见外缘恰好 = 擦除矩形。</summary>
-    public static InkCircleCursor? CreateEraserBoard(double widthDips, double dpiScale)
+    /// <summary>绘制黑板擦视觉（38×56 设计基准，按 rect 等比缩放）：米白圆角矩形 + 灰描边 + 双竖条纹。
+    /// 画布矢量视觉对象 EraserBoardVisual 使用本方法绘制（黑板擦已全部改用画布视觉，不再生成位图光标）。</summary>
+    internal static void DrawEraserBoard(DrawingContext dc, Rect rect)
     {
-        double h = EraserBoardHeight(widthDips);
-        return Create(widthDips, h, dpiScale, (dc, rect) =>
+        // 设计基准 38×56，所有尺寸按设计单位归一后乘缩放（矩形等比，sx == sy）
+        double sx = rect.Width / 38.0;
+        double sy = rect.Height / 56.0;
+        double r = 4 * sx;                          // 圆角半径（设计 r=4）
+
+        // 1. 主体：米白填充圆角矩形
+        dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(0xF2, 0xEE, 0xEB)), null,
+            new RectangleGeometry(rect, r, r));
+
+        // 2. 灰描边（设计厚 1）：内缩半个笔宽，可见外缘 = 擦除矩形边界
+        double stroke = sx;
+        var inset = new Rect(rect.Left + stroke / 2, rect.Top + stroke / 2,
+            rect.Width - stroke, rect.Height - stroke);
+        double ir = Math.Max(0, r - stroke / 2);
+        dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromRgb(0xCD, 0xCD, 0xCD)), stroke),
+            new RectangleGeometry(inset, ir, ir));
+
+        // 3. 双竖条纹：胶囊，x 中心 14.5/23.5、y 17→39（设计单位），浅灰填充 + 25% 灰细描边
+        var stripeBrush = new SolidColorBrush(Color.FromRgb(0xD1, 0xCF, 0xCD));
+        var stripePen = new Pen(new SolidColorBrush(Color.FromArgb(64, 0x6F, 0x6F, 0x6F)), sx);
+        double halfStripe = 2.5 * sx;
+        double y0 = rect.Top + 17 * sy;
+        double y1 = rect.Top + 39 * sy;
+        foreach (double cxD in new[] { 14.5, 23.5 })
         {
-            // 设计基准 38×56，所有尺寸按设计单位归一后乘缩放（矩形等比，sx == sy）
-            double sx = rect.Width / 38.0;
-            double sy = rect.Height / 56.0;
-            double r = 4 * sx;                          // 圆角半径（设计 r=4）
-
-            // 1. 主体：米白填充圆角矩形
-            dc.DrawGeometry(new SolidColorBrush(Color.FromRgb(0xF2, 0xEE, 0xEB)), null,
-                new RectangleGeometry(rect, r, r));
-
-            // 2. 灰描边（设计厚 1）：内缩半个笔宽，可见外缘 = 擦除矩形边界
-            double stroke = sx;
-            var inset = new Rect(rect.Left + stroke / 2, rect.Top + stroke / 2,
-                rect.Width - stroke, rect.Height - stroke);
-            double ir = Math.Max(0, r - stroke / 2);
-            dc.DrawGeometry(null, new Pen(new SolidColorBrush(Color.FromRgb(0xCD, 0xCD, 0xCD)), stroke),
-                new RectangleGeometry(inset, ir, ir));
-
-            // 3. 双竖条纹：胶囊，x 中心 14.5/23.5、y 17→39（设计单位），浅灰填充 + 25% 灰细描边
-            var stripeBrush = new SolidColorBrush(Color.FromRgb(0xD1, 0xCF, 0xCD));
-            var stripePen = new Pen(new SolidColorBrush(Color.FromArgb(64, 0x6F, 0x6F, 0x6F)), sx);
-            double halfStripe = 2.5 * sx;
-            double y0 = rect.Top + 17 * sy;
-            double y1 = rect.Top + 39 * sy;
-            foreach (double cxD in new[] { 14.5, 23.5 })
-            {
-                double cx = rect.Left + cxD * sx;
-                var capsule = new Rect(cx - halfStripe, y0, halfStripe * 2, y1 - y0);
-                dc.DrawGeometry(stripeBrush, stripePen, new RectangleGeometry(capsule, halfStripe, halfStripe));
-            }
-        });
+            double cx = rect.Left + cxD * sx;
+            var capsule = new Rect(cx - halfStripe, y0, halfStripe * 2, y1 - y0);
+            dc.DrawGeometry(stripeBrush, stripePen, new RectangleGeometry(capsule, halfStripe, halfStripe));
+        }
     }
 
     /// <summary>生成宽 widthDips × 高 heightDips（屏幕 DIP）的光标；draw 收到的 Rect 为图形区（不含边距）。</summary>

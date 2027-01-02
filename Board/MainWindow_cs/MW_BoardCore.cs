@@ -248,7 +248,10 @@ namespace InkCanvasForPDF.Board
         private async void HideSubPanels(string mode = null, bool autoAlignCenter = false)
         {
             if (mode != null)
+            {
                 EndSmartEraser();   // 切工具：结束智能擦会话并恢复基础光标（触摸落笔触发的无参隐藏不结束会话）
+                ResetEraserVisualState();
+            }
             PopupFlyAnimator.FlyOut(BoardPenPalettePopup, BoardPenPalette);   // 对齐 PDF：弹层随 Popup 关闭（点色块/换工具即关，滑出动画幂等）
             PopupFlyAnimator.FlyOut(BoardEraserPalette, BoardEraserPaletteRoot);   // 橡皮菜单同为 Popup：切笔/书写即关
             PopupFlyAnimator.FlyOut(BoardGesturePopup, BoardTwoFingerGestureBorder);   // 手势面板同为 Popup：书写/切工具即关
@@ -479,6 +482,12 @@ namespace InkCanvasForPDF.Board
                 if (_palmEraseWidth > 0)
                 {
                     _palmEraseWidth = 0;
+                    _boardPalmVisualPoints.Clear();
+                    if (_eraserPointerKind == BoardEraserPointerKind.Touch)
+                    {
+                        _eraserPointerKind = BoardEraserPointerKind.None;
+                        _eraserVisual?.Hide();
+                    }
                     ApplyEraserCursor();
                 }
                 // 多触摸画笔模式：手掌擦除等临时切到擦除模式后回到单一收墨管线（None），

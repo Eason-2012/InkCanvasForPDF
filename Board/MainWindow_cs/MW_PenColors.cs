@@ -244,6 +244,7 @@ namespace InkCanvasForPDF.Board
         private void ApplyBoardInkType(int type)
         {
             EndSmartEraser();   // 切墨迹类型：结束可能残留的智能擦会话
+            ResetEraserVisualState();
             int oldType = boardInkType;
             boardInkType = Math.Clamp(type, 0, 3);
             switch (boardInkType)
