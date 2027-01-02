@@ -531,6 +531,7 @@ namespace InkCanvasForPDF.Board
                 }
                 if (dec.Count >= 2 && forceEraser)
                 {
+                    EndSmartEraser();   // 双指手势成立：停止智能擦继续擦（已擦批处理由下方保留/回滚结算）
                     _eraseGestureBatchGuard = true;
                     // 橡皮：≥100ms 的擦除落账保留；<100ms 仍回滚（双指缩放不留痕）
                     long age = _boardFirstTouchDownMs == 0 ? -1 : Environment.TickCount64 - _boardFirstTouchDownMs;

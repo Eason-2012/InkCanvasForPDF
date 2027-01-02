@@ -111,22 +111,25 @@ namespace InkCanvasForPDF.Board
         private void SyncBoardEraserDiameter()
             => EraserDiameter = InkToolViewModel.EraserSizeFromSlider(Settings.Canvas.EraserSizeSetting);
 
-        /// <summary>按当前模式（forcePointEraser：true=智能擦/面积擦，false=墨迹擦）建立橡皮 EraserShape/EditingMode。
-        /// 直径取画板自身 Canvas.EraserSizeSetting（15+3.5x 换算，与 PDF 侧完全独立）；黑板擦 38:56 矩形。</summary>
+        /// <summary>按当前模式（智能擦/面积擦手动或原生面积擦、墨迹擦整笔擦）建立橡皮 EraserShape/EditingMode。
+        /// 直径取画板自身 Canvas.EraserSizeSetting（15+3.5x 换算，与 PDF 侧完全独立）；黑板擦 38:56 矩形。
+        /// 智能擦 EditingMode=None：原生 EraseByPoint 落笔锁定 EraserShape，改由智能擦会话手动擦除。</summary>
         private void ApplyBoardEraserMode()
         {
+            EndSmartEraser();
             forceEraser = true;
             drawingShapeMode = 0;
             // 单一真源 = 画板自身的 EraserModeSetting：应用前重新对齐 forcePointEraser，
-            // 保证与 Pivot 页签/UI 一致（智能擦前端阶段行为等同面积擦）
-            forcePointEraser = Settings.Canvas.EraserModeSetting != 2;
+            // 保证与 Pivot 页签/UI 一致
+            int mode = Math.Clamp(Settings.Canvas.EraserModeSetting, 0, 2);
+            forcePointEraser = mode != 2;
             if (forcePointEraser)
                 inkCanvas.EraserShape = new RectangleStylusShape(EraserDiameter, InkCircleCursor.EraserBoardHeight(EraserDiameter));
             else
                 inkCanvas.EraserShape = new EllipseStylusShape(5, 5);
-            inkCanvas.EditingMode = forcePointEraser
-                ? InkCanvasEditingMode.EraseByPoint
-                : InkCanvasEditingMode.EraseByStroke;
+            inkCanvas.EditingMode = mode == 2
+                ? InkCanvasEditingMode.EraseByStroke
+                : mode == 1 ? InkCanvasEditingMode.EraseByPoint : InkCanvasEditingMode.None;
 
             inkCanvas_EditingModeChanged(inkCanvas, null);
             CancelSingleFingerDragMode();

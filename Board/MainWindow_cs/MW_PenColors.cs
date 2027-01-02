@@ -243,6 +243,7 @@ namespace InkCanvasForPDF.Board
         /// 压感随硬/软笔切换（荧光笔保持上次值，其本身豁免时间笔锋武装）。调用方随后 CheckColorTheme 刷新 UI。</summary>
         private void ApplyBoardInkType(int type)
         {
+            EndSmartEraser();   // 切墨迹类型：结束可能残留的智能擦会话
             int oldType = boardInkType;
             boardInkType = Math.Clamp(type, 0, 3);
             switch (boardInkType)

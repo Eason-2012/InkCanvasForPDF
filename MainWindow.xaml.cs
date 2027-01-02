@@ -440,6 +440,7 @@ public partial class MainWindow : Window
         // 手写笔入口（同样挂页面画布）：Up 补提交擦除批次（TouchUp 不覆盖笔），Down 关闭上一手势的晚到提交窗口
         _pageStylusUpHandler = new StylusEventHandler(PageCanvas_StylusUp);
         _pageStylusDownHandler = new StylusDownEventHandler(PageCanvas_StylusDown);
+        InitSmartEraserHandlers();
         // 三个入口统一挂祖先 ScrollViewer：停墨释放触摸捕获后归属会变，只有祖先的隧道事件在任何归属下都能收到。
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchDownEvent, _pdfTouchDownHandler, true);
         PagesScrollViewer.AddHandler(UIElement.PreviewTouchMoveEvent, _pdfTouchMoveHandler, true);
@@ -496,6 +497,7 @@ public partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(InkToolViewModel.ActiveTool))
             {
+                EndSmartEraser();   // 工具切换：先结束智能擦会话并恢复基础光标
                 ExitTempMultiFingerMode();   // 工具切换：临时多指书写立即退出（清标志/停计时/恢复绑定）
                 if (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser)
                     UpdateEraserShapes();
@@ -546,6 +548,7 @@ public partial class MainWindow : Window
             // 擦除模式变更（面积擦/墨迹擦）兜底同步 EraserShape：PDF Pivot 已"先形状后模式"预设（幂等）
             else if (e.PropertyName == nameof(InkToolViewModel.EditingMode))
             {
+                EndSmartEraser();   // 橡皮模式切换：结束旧会话
                 UpdateEraserShapes();
                 // 确定性同步页面画布 EditingMode（不依赖绑定时序/完整性：个别页绑定被摘后脱钩时也能立即生效）
                 SyncPageEditingModes();
@@ -1271,6 +1274,8 @@ public partial class MainWindow : Window
         if (_inkGestureSuppressed && _pdfActiveTouchIds.Count == 0)
             RestoreSuppressedInk();
         _pdfActiveTouchIds[e.TouchDevice.Id] = e.TouchDevice;
+        if (_pdfActiveTouchIds.Count > 1)
+            EndSmartEraser();   // 第二指落下：停止智能擦继续擦（已擦批处理由下方保留/回滚结算）
         if (_pdfActiveTouchIds.Count == 1)
         {
             _tempMultiFingerExitTimer?.Stop();   // 有手指重新落下：取消 1s 切回手势计时
@@ -1385,6 +1390,7 @@ public partial class MainWindow : Window
     private void PdfView_PreviewTouchUp(object? sender, TouchEventArgs e)
     {
         EndPalmEraseForDevice(e.TouchDevice.Id);   // 手掌擦除结束（主出口：祖先隧道事件，任何捕获归属都能收到）
+        EndSmartEraserTouchIfMatch(e.TouchDevice.Id);   // 智能擦触摸抬手兜底（祖先隧道优先级最高）
         _pdfTouchPoints.Remove(e.TouchDevice.Id);   // 无条件清理：不依赖计数集合是否同步（残留点会污染两指距离）
         bool wasTracked = _pdfActiveTouchIds.Remove(e.TouchDevice.Id);
         if (wasTracked)
@@ -1864,6 +1870,7 @@ public partial class MainWindow : Window
             inkCanvas.RemoveHandler(UIElement.StylusDownEvent, _pageStylusDownHandler);
             inkCanvas.AddHandler(UIElement.StylusDownEvent, _pageStylusDownHandler, true);
         }
+        AttachSmartEraserHandlers(inkCanvas);
         // 触摸捕获丢失兜底：Up 可能收不到，残留 id 会让后续 100ms 判定恒 false
         inkCanvas.LostTouchCapture -= PageCanvas_LostTouchCapture;
         inkCanvas.LostTouchCapture += PageCanvas_LostTouchCapture;
@@ -2106,6 +2113,9 @@ public partial class MainWindow : Window
             pageCanvas.RemoveHandler(UIElement.StylusUpEvent, _pageStylusUpHandler);
         if (_pageStylusDownHandler != null)
             pageCanvas.RemoveHandler(UIElement.StylusDownEvent, _pageStylusDownHandler);
+        DetachSmartEraserHandlers(pageCanvas);
+        if (ReferenceEquals(_smartEraserCanvas, pageCanvas))
+            EndSmartEraser();
         pageCanvas.LostTouchCapture -= PageCanvas_LostTouchCapture;
     }
 
@@ -2290,8 +2300,10 @@ public partial class MainWindow : Window
         double rotateDeg = 0;
         if (customEraser)
         {
-            // 屏幕擦除宽：面积擦恒为 EraserSize（EraserShape 已按 DisplayScale 反向补偿）；手掌擦除 = 手掌洞
-            double diameter = palmErasing && _palmEraseScreenSize > 0 ? _palmEraseScreenSize : _viewModel.InkTool.EraserSize;
+            // 屏幕擦除宽：手掌擦除 = 手掌洞；智能擦会话 = 当前动态直径；否则面积擦基础 EraserSize
+            double diameter = palmErasing && _palmEraseScreenSize > 0 ? _palmEraseScreenSize
+                : _smartEraserScreenDiameter > 0 ? _smartEraserScreenDiameter
+                : _viewModel.InkTool.EraserSize;
             w = h = diameter;
         }
         else if (tool == InkToolMode.Pen && _viewModel.InkTool.InkType != InkPenType.Laser && !_viewModel.InkTool.ShowPenCursor)
@@ -2374,6 +2386,7 @@ public partial class MainWindow : Window
         foreach (var strokes in _trackedStrokePages.Keys.ToList())
             UntrackStrokeCollection(strokes);
         _strokePage.Clear();   // 与 _trackedStrokePages 同步清（换文档防串页）
+        EndSmartEraser();
         AddedStroke = null;
         ReplacedStroke = null;
         _eraseTargetStrokes = null;
@@ -2663,7 +2676,17 @@ public partial class MainWindow : Window
         if (_palmEraseCanvases.Contains(inkCanvas))
             return;
 
-        if (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser && !_viewModel.InkTool.IsStrokeEraser)
+        // 智能擦：手动会话接管（鼠标来源且未处于手势抑制；手写笔/触摸走各自入口）
+        if (IsSmartEraserActive && !_inkGestureSuppressed && _smartEraserSession == null
+            && e.ChangedButton == MouseButton.Left && e.StylusDevice == null)
+        {
+            StartSmartEraser(inkCanvas, e.GetPosition(inkCanvas), isTouch: false);
+            if (_smartEraserSession != null)
+                inkCanvas.CaptureMouse();
+            return;
+        }
+
+        if (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser && !_viewModel.InkTool.IsStrokeEraser && !IsSmartEraserActive)
         {
             // 与 UpdateEraserShapes 同款补偿：页面坐标 ÷ DisplayScale，屏幕擦除洞恒为 EraserSize
             double size = _viewModel.InkTool.EraserSize / _viewModel.DisplayScale;
@@ -2830,6 +2853,13 @@ public partial class MainWindow : Window
         if (sender is not InkCanvas inkCanvas || inkCanvas.DataContext is not PageModel)
             return;
 
+        // 智能擦鼠标会话抬手：结束会话并释放鼠标捕获（触控/笔提升的 MouseUp 不结束对应会话）
+        if (_smartEraserSession != null && !_smartEraserPointerIsTouch
+            && ReferenceEquals(_smartEraserCanvas, inkCanvas) && e.StylusDevice == null)
+        {
+            EndSmartEraser();
+        }
+
         // 双指手势期间橡皮批处理只累积（结束时统一回滚）；中途提交会让手势末尾无批次可回补
         if (!(_inkGestureSuppressed && _viewModel.InkTool.ActiveTool == InkToolMode.Eraser))
             ScheduleEraserBatchFlush();
@@ -2843,20 +2873,41 @@ public partial class MainWindow : Window
         if (sender is not InkCanvas inkCanvas || inkCanvas.DataContext is not PageModel)
             return;
 
+        EndSmartEraserTouchIfMatch(e.TouchDevice.Id);   // 智能擦触摸抬手兜底
+
         if (!(_inkGestureSuppressed && _viewModel.InkTool.ActiveTool == InkToolMode.Eraser))
             ScheduleEraserBatchFlush();   // 双指手势期间橡皮批处理只累积（结束时回滚），其余照旧提交
 
         EndPalmEraseForDevice(e.TouchDevice.Id);   // 画布能收到 Up 时照常清理（幂等兜底；主出口在 ScrollViewer 隧道）
     }
 
-    /// <summary>手写笔抬手：TouchUp 只覆盖触摸，笔擦除必须在这里补提交（InkCanvas 会处理笔事件，故用 handledEventsToo 挂载）。</summary>
-    private void PageCanvas_StylusUp(object? sender, StylusEventArgs e) => ScheduleEraserBatchFlush();
+    /// <summary>手写笔抬手：TouchUp 只覆盖触摸，笔擦除必须在这里补提交（InkCanvas 会处理笔事件，故用 handledEventsToo 挂载）。
+    /// 智能擦笔会话同时在此结束并释放手写笔捕获。</summary>
+    private void PageCanvas_StylusUp(object? sender, StylusEventArgs e)
+    {
+        if (sender is InkCanvas canvas && _smartEraserSession != null && !_smartEraserPointerIsTouch
+            && ReferenceEquals(_smartEraserCanvas, canvas))
+        {
+            EndSmartEraser();
+        }
+        ScheduleEraserBatchFlush();
+    }
 
-    /// <summary>手写笔落下：新的主输入开始 → 关闭上一手势的晚到提交窗口（手势抑制中不清，恢复还要用基线）。</summary>
+    /// <summary>手写笔落下：新的主输入开始 → 关闭上一手势的晚到提交窗口（手势抑制中不清，恢复还要用基线）。
+    /// 智能擦模式下启动手写笔会话（仅笔，触摸来源由触摸入口处理）。</summary>
     private void PageCanvas_StylusDown(object? sender, StylusDownEventArgs e)
     {
         if (!_inkGestureSuppressed)
             CloseGestureCommitWindow();
+        if (sender is InkCanvas canvas && IsSmartEraserActive && !_inkGestureSuppressed
+            && e.StylusDevice != null && e.StylusDevice.TabletDevice?.Type != TabletDeviceType.Touch)
+        {
+            StartSmartEraser(canvas, e.GetPosition(canvas), isTouch: false);
+            if (_smartEraserSession != null)
+            {
+                try { canvas.CaptureStylus(); } catch { }
+            }
+        }
     }
 
     /// <summary>把擦除批处理提交延迟到 Background：PreviewMouseUp/TouchUp 早于 InkCanvas 收尾，

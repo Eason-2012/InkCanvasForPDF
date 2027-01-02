@@ -118,7 +118,7 @@ public sealed class InkToolViewModel : ViewModelBase
 
     private int _eraserMode;
 
-    /// <summary>橡皮模式：0=智能擦，1=面积擦（EraseByPoint），2=墨迹擦（EraseByStroke）。前端阶段智能擦行为等同面积擦。</summary>
+    /// <summary>橡皮模式：0=智能擦（手动变速擦除，EditingMode=None 由代码接管），1=面积擦（EraseByPoint），2=墨迹擦（EraseByStroke）。</summary>
     public int EraserMode
     {
         get => _eraserMode;
@@ -136,12 +136,18 @@ public sealed class InkToolViewModel : ViewModelBase
     /// <summary>是否墨迹擦（整笔擦）：仅模式 2 为 true。</summary>
     public bool IsStrokeEraser => EraserMode == 2;
 
-    /// <summary>页面 InkCanvas 编辑模式（形状模式/视图模式置 None；选择=内建套索，ICA BtnSelect_Click 语义）。</summary>
+    /// <summary>页面 InkCanvas 编辑模式（形状模式/视图模式置 None；选择=内建套索，ICA BtnSelect_Click 语义）。
+    /// 智能擦（模式 0）也置 None：原生 EraseByPoint 落笔锁定 EraserShape，改由智能擦会话手动擦除。</summary>
     public InkCanvasEditingMode EditingMode => ShapeDrawMode != 0
         ? InkCanvasEditingMode.None
         : ActiveTool switch
         {
-            InkToolMode.Eraser => IsStrokeEraser ? InkCanvasEditingMode.EraseByStroke : InkCanvasEditingMode.EraseByPoint,
+            InkToolMode.Eraser => EraserMode switch
+            {
+                2 => InkCanvasEditingMode.EraseByStroke,
+                1 => InkCanvasEditingMode.EraseByPoint,
+                _ => InkCanvasEditingMode.None
+            },
             InkToolMode.Pen => InkType == InkPenType.Laser ? InkCanvasEditingMode.None : InkCanvasEditingMode.Ink,   // 激光笔只走叠加层，不收干墨
             InkToolMode.Select => InkCanvasEditingMode.Select,
             _ => InkCanvasEditingMode.None

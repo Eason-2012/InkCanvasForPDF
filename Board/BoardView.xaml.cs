@@ -44,6 +44,7 @@ namespace InkCanvasForPDF.Board
             AddHandler(UIElement.PreviewTouchDownEvent, (EventHandler<TouchEventArgs>)BoardOutsideTouchCloseHandler, true);
             // 笔/触摸提升 Stylus 落到工具栏遮挡区时拦截画布落墨（防点击工具栏按钮同时在画布上出墨）
             inkCanvas.PreviewStylusDown += inkCanvas_PreviewStylusDown;
+            InitSmartEraserInput();   // 智能擦（速度橡皮）输入接管：画布级鼠标/手写笔/触摸预览事件 + 卸载清理
 
             // FlyIn 在 Popup.Opened 后经 Dispatcher（Loaded 优先级）再启动：Popup 首次打开时子树尚未完成
             // 加载/呈现，若在 IsOpen=true 同帧启动 Storyboard，150ms 时钟已走，等首帧呈现动画已过半。
@@ -521,7 +522,8 @@ namespace InkCanvasForPDF.Board
                 return;
             }
 
-            if (inkCanvas.EditingMode == InkCanvasEditingMode.EraseByPoint && _eraserCursor != null)
+            bool smartEraserMode = forceEraser && drawingShapeMode == 0 && Settings.Canvas.EraserModeSetting == 0;
+            if ((inkCanvas.EditingMode == InkCanvasEditingMode.EraseByPoint || smartEraserMode) && _eraserCursor != null)
             {
                 inkCanvas.ForceCursor = false;   // 黑板擦交给 UseCustomCursor + Cursor
                 inkCanvas.UseCustomCursor = true;   // UseCustomCursor=true 时 InkCanvas 不再拦截 QueryCursor
@@ -579,7 +581,9 @@ namespace InkCanvasForPDF.Board
         /// 手掌擦除期间宽 = 手掌接触面积算出的洞（与洞严格等大），不按橡皮粗细。</summary>
         public void ApplyEraserCursor()
         {
-            double width = _palmEraseWidth > 0 ? _palmEraseWidth : EraserDiameter;
+            double width = _palmEraseWidth > 0 ? _palmEraseWidth
+                : _smartEraseWidth > 0 ? _smartEraseWidth
+                : EraserDiameter;
             // 直径变化 ≥1 DIP 才重建（亚像素差异不可见，避免每次落掌重建位图）
             if (_eraserCursor == null || Math.Abs(_eraserCursorWidth - width) >= 1.0)
             {
@@ -601,7 +605,7 @@ namespace InkCanvasForPDF.Board
         /// 仅面积擦激活时应用，墨迹擦保持 5×5，与 EraserIcon_Click / ApplyBoardEraserMode 同款 38:56 黑板擦矩形）。</summary>
         public void ApplyEraserShape()
         {
-            if (forcePointEraser && inkCanvas.EditingMode == InkCanvasEditingMode.EraseByPoint)
+            if (forcePointEraser && inkCanvas.EditingMode != InkCanvasEditingMode.EraseByStroke)
                 inkCanvas.EraserShape = new RectangleStylusShape(EraserDiameter, InkCircleCursor.EraserBoardHeight(EraserDiameter));
         }
 
