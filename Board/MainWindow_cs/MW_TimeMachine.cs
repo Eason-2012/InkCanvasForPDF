@@ -290,11 +290,12 @@ namespace InkCanvasForPDF.Board
             }
             if (_currentCommitType == CommitReason.CodeInput || _currentCommitType == CommitReason.ShapeDrawing) return;
             if (currentMode == 1) InkChanged?.Invoke();   // 画板内抬笔/擦除标脏（回放门之后；去抖吸收面积擦中间态，D4）
-            // 面积擦恒进批处理；智能擦（EditingMode=None 手动 Strokes.Erase）与墨迹擦在橡皮工具下也进批处理
-            // （逐触摸提交，双指手势成立时可整体回滚），清屏除外。
+            // 面积擦恒进批处理；橡皮工具下三种橡皮模式（含多触摸手动多指橡皮 EditingMode=None）与手掌擦的擦除
+            // 都进批处理（逐触摸提交，双指手势成立时可整体回滚），清屏除外；选择工具（EditingMode=Select，
+            // forceEraser 也为 true）的删除仍走下方立即提交。
             // 手势守卫期间模式已是 None，在途擦除也必须进批处理（否则会走下方立即提交、无从回滚）
             bool smartErasing = forceEraser && drawingShapeMode == 0
-                && Settings.Canvas.EraserModeSetting == 0
+                && inkCanvas.EditingMode != InkCanvasEditingMode.Select
                 && _currentCommitType != CommitReason.ClearingCanvas;
             bool erasingByTool = IsEraseByPoint || smartErasing
                 || (forceEraser && _currentCommitType != CommitReason.ClearingCanvas
@@ -329,7 +330,7 @@ namespace InkCanvasForPDF.Board
                     ReplacedStroke = e.Removed;
                     return;
                 }
-                else if ((!IsEraseByPoint && !smartErasing) || _currentCommitType == CommitReason.ClearingCanvas)
+                else if (!erasingByTool || _currentCommitType == CommitReason.ClearingCanvas)
                 {
                     timeMachine.CommitStrokeEraseHistory(e.Removed);
                     return;

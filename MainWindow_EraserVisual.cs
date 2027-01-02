@@ -27,7 +27,7 @@ public partial class MainWindow
     private Point _eraserVisualPoint;
     private EraserPointerKind _eraserVisualPointerKind;
     private int? _eraserVisualTouchId;
-    private readonly Dictionary<int, (InkCanvas Canvas, Point Point)> _palmVisualDevices = new();
+    private readonly Dictionary<int, (InkCanvas Canvas, Point Point, double Width)> _palmVisualDevices = new();
     private bool _eraserVisualReturning;                 // 智能擦松手后平滑缩回基础粗细
     private double _eraserVisualReturnDiameterDip;
     private double _eraserVisualReturnLastTime;
@@ -40,12 +40,13 @@ public partial class MainWindow
     private StylusEventHandler? _pageEraserVisualStylusInAirHandler;
     private StylusEventHandler? _pageEraserVisualStylusOutOfRangeHandler;
 
-    /// <summary>面积擦(1)/智能擦(0)工具下显示 Canvas 视觉；墨迹擦(2)、手掌擦除、手势抑制不显示。</summary>
+    /// <summary>面积擦(1)/智能擦(0)工具下显示 Canvas 视觉；墨迹擦(2)、手掌擦除、多指手动橡皮、手势抑制不显示。</summary>
     private bool IsEraserVisualActive =>
         _viewModel.InkTool.ActiveTool == InkToolMode.Eraser
         && _viewModel.InkTool.ShapeDrawMode == 0
         && _viewModel.InkTool.EraserMode != 2
         && _palmEraseCanvases.Count == 0
+        && !IsMultiFingerManualEraser
         && !_inkGestureSuppressed;
 
     private void InitEraserVisualHandlers()
@@ -233,16 +234,18 @@ public partial class MainWindow
         return true;
     }
 
-    /// <summary>手掌擦除视觉：记录该手掌设备位置并显示（手掌属于面积擦，空白光标 + 画布视觉）。</summary>
+    /// <summary>手掌擦除视觉：记录该手掌设备位置并显示（手掌属于面积擦，空白光标 + 画布视觉）。
+    /// 多手掌并存时各自使用自己接触面积算出的洞宽。</summary>
     private void ShowPalmEraserVisual(int deviceId, InkCanvas canvas, Point canvasPoint)
     {
-        if (_palmEraseScreenSize <= 0 || !double.IsFinite(canvasPoint.X) || !double.IsFinite(canvasPoint.Y))
+        double width = _palmEraseDeviceWidths.TryGetValue(deviceId, out var w) ? w : _palmEraseScreenSize;
+        if (width <= 0 || !double.IsFinite(canvasPoint.X) || !double.IsFinite(canvasPoint.Y))
             return;
-        _palmVisualDevices[deviceId] = (canvas, canvasPoint);
+        _palmVisualDevices[deviceId] = (canvas, canvasPoint, width);
         _eraserVisualPointerKind = EraserPointerKind.Touch;
         _eraserVisualTouchId = null;
         CancelEraserVisualReturn();
-        ShowEraserVisual(canvas, canvasPoint, _palmEraseScreenSize);
+        ShowEraserVisual(canvas, canvasPoint, width);
     }
 
     /// <summary>某手掌设备结束：若仍有其他手掌在擦则切到剩余设备最新位置，否则隐藏手掌视觉。</summary>
@@ -253,14 +256,16 @@ public partial class MainWindow
         {
             InkCanvas? lastCanvas = null;
             Point lastPoint = default;
+            double lastWidth = 0;
             foreach (var kv in _palmVisualDevices)
             {
                 lastCanvas = kv.Value.Canvas;
                 lastPoint = kv.Value.Point;
+                lastWidth = kv.Value.Width;
             }
-            if (lastCanvas != null)
+            if (lastCanvas != null && lastWidth > 0)
             {
-                ShowEraserVisual(lastCanvas, lastPoint, _palmEraseScreenSize);
+                ShowEraserVisual(lastCanvas, lastPoint, lastWidth);
                 return;
             }
         }

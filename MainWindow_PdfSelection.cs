@@ -1115,8 +1115,11 @@ public partial class MainWindow
     /// 值不一致的画布按 CommitPendingPdfStroke 同款"清绑定→赋值→还原绑定"手法处理。</summary>
     private void SyncPageEditingModes()
     {
-        // 多指书写（含运行时临时多指书写）固定 None，由叠加层自绘自提交；不能同步回 Ink 破坏单一收墨管线
-        var desired = IsMultiFingerSelfDraw ? InkCanvasEditingMode.None : _viewModel.InkTool.EditingMode;
+        // 多指书写（含运行时临时多指书写）固定 None，由叠加层自绘自提交；多指书写 + 橡皮固定 None 由多指手动橡皮引擎接管；
+        // 不能同步回 Ink/原生命名擦除模式破坏单一管线
+        var desired = (IsMultiFingerSelfDraw || IsMultiFingerManualEraser)
+            ? InkCanvasEditingMode.None
+            : _viewModel.InkTool.EditingMode;
         var modeProperty = InkCanvas.EditingModeProperty;
         foreach (var canvas in _pageInkCanvases)
         {

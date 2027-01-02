@@ -176,6 +176,7 @@ namespace InkCanvasForPDF.Board
         /// 最后回填菜单控件与图形置顶字形。无库文档 viewState 为空 → 全走默认值。</summary>
         internal void ApplyDocumentMenuState(IReadOnlyDictionary<string, string> viewState)
         {
+            EndAllMultiEraser();   // 切文档：结束多触摸手动橡皮设备
             ApplyDefaultMenuState();
             var def = new Settings();
             Settings.Canvas.PenColor = def.Canvas.PenColor;                       // 画板无默认颜色项：仍按代码默认 5（随画布兜底）
@@ -522,8 +523,10 @@ namespace InkCanvasForPDF.Board
 
             // 优先级：手掌擦除（属于面积擦）与面积擦/智能擦都用空白光标 + 画布 EraserBoardVisual；
             // 墨迹擦/选择/形状交还内置 Pen。
+            // 多触摸 + 橡皮的手动多指橡皮（含墨迹擦）也用空白光标：外观由每设备 EraserBoardVisual 绘制
             bool eraserBlankCursor = _palmEraseWidth > 0
-                || (forceEraser && drawingShapeMode == 0 && Settings.Canvas.EraserModeSetting != 2);
+                || (forceEraser && drawingShapeMode == 0
+                    && (Settings.Canvas.EraserModeSetting != 2 || IsMultiTouchManualEraser));
             if (eraserBlankCursor)
             {
                 inkCanvas.ForceCursor = false;

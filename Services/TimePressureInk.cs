@@ -444,9 +444,8 @@ internal sealed class TimePressureDynamicRenderer : DynamicRenderer
     {
         if (_controller.CollectArmed || _controller.ShieldArmed || _controller.LaserArmed)
             return;
-        // 落点在画板工具栏等上层 UI 遮挡区内：不画默认湿墨（防点击按钮时画布落墨）
-        if (stylusPoints.Count > 0 && _controller.IsPointBlocked(stylusPoints[0].X, stylusPoints[0].Y))
-            return;
+        // 只在落笔阶段禁止在墨迹栏区域起笔（见 TimePressurePlugIn.OnStylusDown / 宿主 Preview 拦截）；
+        // 渲染层不再按点首判断遮挡，避免笔画经过墨迹栏区域时湿墨漏画断开。
         base.OnDraw(drawingContext, stylusPoints, geometry, fillBrush);
     }
 }

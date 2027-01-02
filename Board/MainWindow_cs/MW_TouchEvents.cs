@@ -24,6 +24,7 @@ namespace InkCanvasForPDF.Board
         bool isInMultiTouchMode = false;
         private void BorderMultiTouchMode_MouseUp(object sender, MouseButtonEventArgs e)
         {
+            EndAllMultiEraser();   // 切换多指书写模式：结束多触摸手动橡皮设备
             if (isInMultiTouchMode)
             {
                 isInMultiTouchMode = false;   // 先复位：避免下面 EditingMode=Ink 被多触摸逻辑强制成 None
@@ -32,7 +33,14 @@ namespace InkCanvasForPDF.Board
                 inkCanvas.StylusUp -= MainWindow_StylusUp;
                 inkCanvas.TouchDown -= MainWindow_TouchDown;
                 inkCanvas.TouchDown += Main_Grid_TouchDown;
-                inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
+                // 退出多触摸：橡皮模式下恢复实际橡皮编辑模式（多触摸时曾被压成 None），其余恢复 Ink
+                inkCanvas.EditingMode = forceEraser && drawingShapeMode == 0
+                    ? Settings.Canvas.EraserModeSetting == 2
+                        ? InkCanvasEditingMode.EraseByStroke
+                        : Settings.Canvas.EraserModeSetting == 1
+                            ? InkCanvasEditingMode.EraseByPoint
+                            : InkCanvasEditingMode.None
+                    : InkCanvasEditingMode.Ink;
                 ClearTransientInkVisuals();
             }
             else
@@ -44,7 +52,8 @@ namespace InkCanvasForPDF.Board
                 inkCanvas.TouchDown -= Main_Grid_TouchDown;
                 ClearTransientInkVisuals();
                 isInMultiTouchMode = true;
-                inkCanvas.EditingMode = InkCanvasEditingMode.Ink;   // 先给工具态，再由下面压到单一收墨管线（None）
+                if (!forceEraser)
+                    inkCanvas.EditingMode = InkCanvasEditingMode.Ink;   // 先给工具态，再由下面压到单一收墨管线（None）
                 ApplyMultiTouchEditingMode();
             }
             RefreshTimePressureArmed();   // 多触摸模式启停影响时间笔锋武装状态（多触摸走自制自绘路径，不启用时间笔锋）
@@ -67,18 +76,20 @@ namespace InkCanvasForPDF.Board
             // 手掌擦除开关门控（仅书写模式）：关闭时大接触不再自动切面积擦，多指各自停墨
             if (IsPalmTouchBoardWidth(boundWidth))
             {
-                if (boardInkType == 3)
+                bool eraserTool = forceEraser && drawingShapeMode == 0;   // 选择工具已在方法开头早退
+                if (boardInkType == 3 && !eraserTool)
                 {
                     // 激光模式：手掌不落墨、不擦除，只丢弃该设备可能已建立的激光会话
                     inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);
                     return;
                 }
-                if (drawingShapeMode == 0 && forceEraser) return;
+                // 橡皮模式也触发手掌擦（面积擦，手掌洞）：不再 return，统一走下面的手动分支
                 // 手掌不是书写设备：丢弃它可能已建立的时间笔锋会话，防止手掌既擦又写
                 inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);
                 // 尺寸 = 触点接触面积 ÷3（判定仍按触点宽度阈值）；光标与洞同源
                 double footprint = PalmEraseMetrics.GetTouchFootprintSize(e);
                 _palmEraseWidth = footprint;
+                _boardPalmWidths[e.TouchDevice.Id] = footprint;   // 按设备独立记录（多手掌各自尺寸）
                 Point palmDown = e.GetTouchPoint(inkCanvas).Position;
                 inkCanvas.EraserShape = new RectangleStylusShape(footprint, InkCircleCursor.EraserBoardHeight(footprint));
                 ConsoleLog.Write("画板手掌擦", $"落掌: 宽={boundWidth:0.#}, 阈值={BoundsWidth}, 多触摸={isInMultiTouchMode}, 洞宽={footprint:0.#}");
@@ -280,8 +291,19 @@ namespace InkCanvasForPDF.Board
                 isLastTouchEraser = true;
                 // 手掌不是书写设备：丢弃它可能已建立的时间笔锋会话，防止手掌湿墨被叠加层画出来
                 inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);
-                if (drawingShapeMode == 0 && forceEraser) return;
-                if (boundsWidth <= BoundsWidth * 2.5
+                bool eraserTool = forceEraser && drawingShapeMode == 0
+                    && inkCanvas.EditingMode != InkCanvasEditingMode.Select;
+                if (boardInkType == 3 && !eraserTool)
+                {
+                    // 激光模式：手掌不落墨、不擦除，只丢弃该设备可能已建立的激光会话
+                    inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);
+                    return;
+                }
+                if (forceEraser && drawingShapeMode == 0 && !eraserTool)
+                    return;   // 选择工具不介入手掌擦
+                // 橡皮模式也可触发手掌擦（面积擦，手掌洞）：不再 return；橡皮模式不参与 PPT 翻页手势
+                if (!eraserTool
+                    && boundsWidth <= BoundsWidth * 2.5
                     && BtnPPTSlideShowEnd.Visibility == Visibility.Visible && inkCanvas.Strokes.Count == 0
                     && Settings.PowerPointSettings.IsEnableFingerGestureSlideShowControl)
                 {
@@ -293,12 +315,34 @@ namespace InkCanvasForPDF.Board
                 {
                     double footprint = PalmEraseMetrics.GetTouchFootprintSize(e);
                     _palmEraseWidth = footprint;   // 光标与洞同源
+                    _boardPalmWidths[e.TouchDevice.Id] = footprint;   // 按设备独立记录（多手掌各自尺寸）
                     inkCanvas.EraserShape = new RectangleStylusShape(footprint, InkCircleCursor.EraserBoardHeight(footprint));
-                    inkCanvas.EditingMode = InkCanvasEditingMode.EraseByPoint;   // 手掌擦除 = 仅面积擦
-                    _boardPalmNativeDevices.Add(e.TouchDevice.Id);
-                    ConsoleLog.Write("画板手掌擦", $"原生落掌: 宽={boundsWidth:0.#}, 阈值={BoundsWidth}, 洞宽={footprint:0.#}");
-                    ApplyEraserCursor();
-                    ShowPalmEraserVisual(e.TouchDevice.Id, e.GetTouchPoint(inkCanvas).Position);
+                    if (isInMultiTouchMode || eraserTool)
+                    {
+                        // 多触摸模式 / 橡皮模式：不切到 EraseByPoint，走手动面积擦（手掌洞，不影响当前橡皮模式）
+                        Point palmDown = e.GetTouchPoint(inkCanvas).Position;
+                        _boardPalmManualLastPoint[e.TouchDevice.Id] = palmDown;
+                        _boardPalmErasing = true;
+                        // 非多触摸橡皮的原生橡皮模式（EraseByPoint/EraseByStroke）：手掌落指时原生橡皮同样会命中该触摸
+                        // （墨迹擦整笔误删、面积擦只用小洞），临时切 None 屏蔽原生处理，结束由 EndBoardPalmErase 恢复
+                        if (eraserTool && !isInMultiTouchMode && inkCanvas.EditingMode != InkCanvasEditingMode.None)
+                        {
+                            inkCanvas.EditingMode = InkCanvasEditingMode.None;
+                            _boardPalmNativeDevices.Add(e.TouchDevice.Id);
+                        }
+                        EraseBoardPalmSegment(palmDown, palmDown, footprint);
+                        ConsoleLog.Write("画板手掌擦", $"手动落掌: 宽={boundsWidth:0.#}, 阈值={BoundsWidth}, 洞宽={footprint:0.#}");
+                        ApplyEraserCursor();
+                        ShowPalmEraserVisual(e.TouchDevice.Id, palmDown);
+                    }
+                    else
+                    {
+                        inkCanvas.EditingMode = InkCanvasEditingMode.EraseByPoint;   // 手掌擦除 = 仅面积擦
+                        _boardPalmNativeDevices.Add(e.TouchDevice.Id);
+                        ConsoleLog.Write("画板手掌擦", $"原生落掌: 宽={boundsWidth:0.#}, 阈值={BoundsWidth}, 洞宽={footprint:0.#}");
+                        ApplyEraserCursor();
+                        ShowPalmEraserVisual(e.TouchDevice.Id, e.GetTouchPoint(inkCanvas).Position);
+                    }
                 }
             }
             else
@@ -329,23 +373,12 @@ namespace InkCanvasForPDF.Board
         private readonly Dictionary<int, Point> _boardPalmManualLastPoint = new Dictionary<int, Point>();
         private readonly HashSet<int> _boardPalmNativeDevices = new HashSet<int>();   // 原生手掌擦进行中的设备
         private bool _boardPalmErasing;   // 有手掌正在擦除（期间其它落指不得把模式切走）
+        private readonly Dictionary<int, double> _boardPalmWidths = new Dictionary<int, double>();   // 手掌设备 → 洞宽（多手掌各自独立）
 
         /// <summary>沿 a→b 按擦除洞尺寸插值取点，交给 StrokeCollection.Erase 做面积擦（与 PDF ErasePalmSegment 同款）。
         /// 插值步长取洞宽的 1/3，保证快速拖动不留缝。</summary>
         private void EraseBoardPalmSegment(Point a, Point b, double size)
-        {
-            if (inkCanvas.Strokes.Count == 0)
-                return;
-            size = Math.Max(1.0, size);
-            var shape = new RectangleStylusShape(size, InkCircleCursor.EraserBoardHeight(size));
-            double dist = (b - a).Length;
-            int steps = Math.Max(1, (int)Math.Ceiling(dist / Math.Max(1.0, size / 3)));
-            var points = new List<Point>(steps);
-            for (int i = 1; i <= steps; i++)
-                points.Add(new Point(a.X + (b.X - a.X) * i / steps, a.Y + (b.Y - a.Y) * i / steps));
-            try { inkCanvas.Strokes.Erase(points, shape); }
-            catch { }   // 集合在途变化不阻断主流程
-        }
+            => EraserStrokes.EraseAreaSegment(inkCanvas, a, b, size);
 
         /// <summary>结束某设备的手掌擦除（幂等）：手动/原生两路统一出口；全部手掌抬起后复位洞宽/光标。</summary>
         private void EndBoardPalmErase(int deviceId)
@@ -356,17 +389,27 @@ namespace InkCanvasForPDF.Board
             if (_boardPalmNativeDevices.Remove(deviceId))
             {
                 ended = true;
-                // 原生手掌擦结束（非多触摸模式）：恢复书写模式，避免 EraseByPoint 残留
-                if (!isInMultiTouchMode && !forceEraser && drawingShapeMode == 0
-                    && inkCanvas.EditingMode == InkCanvasEditingMode.EraseByPoint)
-                    inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
+                // 原生手掌擦结束（非多触摸模式）：恢复书写/橡皮编辑模式，避免临时模式残留
+                if (!isInMultiTouchMode && drawingShapeMode == 0)
+                {
+                    if (!forceEraser && inkCanvas.EditingMode == InkCanvasEditingMode.EraseByPoint)
+                        inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
+                    else if (forceEraser && inkCanvas.EditingMode == InkCanvasEditingMode.None)
+                        inkCanvas.EditingMode = Settings.Canvas.EraserModeSetting == 2
+                            ? InkCanvasEditingMode.EraseByStroke
+                            : Settings.Canvas.EraserModeSetting == 1
+                                ? InkCanvasEditingMode.EraseByPoint
+                                : InkCanvasEditingMode.None;
+                }
             }
+            _boardPalmWidths.Remove(deviceId);
             if (!ended)
                 return;
             HidePalmEraserVisual(deviceId);
             if (_boardPalmManualLastPoint.Count == 0 && _boardPalmNativeDevices.Count == 0)
             {
                 _boardPalmErasing = false;
+                _boardPalmWidths.Clear();
                 if (_palmEraseWidth > 0)
                 {
                     _palmEraseWidth = 0;
@@ -459,7 +502,12 @@ namespace InkCanvasForPDF.Board
         {
             Point pos = e.GetPosition(inkCanvas);
             if (inkCanvas.Controller.IsPointBlocked(pos.X, pos.Y))
-                e.Handled = true;
+            {
+                e.Handled = true;   // 落点在画板工具栏上：只禁止起笔
+                return;
+            }
+            // 起笔后在画布上保持 Stylus 捕获：笔/触摸提升的输入经过墨迹栏/弹出面板区域时仍路由到画布，不断开墨迹收集
+            try { inkCanvas.CaptureStylus(); } catch { }
         }
 
         private void inkCanvas_PreviewTouchDown(object sender, TouchEventArgs e)
@@ -470,6 +518,8 @@ namespace InkCanvasForPDF.Board
                 e.Handled = true;   // 落点在画板工具栏上：本事件已路由到画布，拦截不再进入书写/手势
                 return;
             }
+            // 触摸起笔后在画布上保持 Touch 捕获：手指经过墨迹栏/弹出面板区域时仍路由到画布，不断开墨迹收集
+            try { inkCanvas.CaptureTouch(e.TouchDevice); } catch { }
             // 手掌不计入双指手势集合（对齐 PDF）：否则手掌落屏会误触发停墨/丢弃在写笔画或模式覆盖
             if (IsPalmTouchBoard(e))
             {
@@ -555,10 +605,10 @@ namespace InkCanvasForPDF.Board
         private void inkCanvas_PreviewTouchUp(object sender, TouchEventArgs e)
         {
             EndBoardPalmErase(e.TouchDevice.Id);   // 手掌擦除结束（主出口：Preview 隧道先于 TouchUp）
-            //手势完成后切回之前的状态
+            //手势完成后切回之前的状态（多触摸模式固定 None 由 ApplyMultiTouchEditingMode 管理，不在此恢复）
             if (dec.Count > 1)
             {
-                if (boardInkType != 3 && inkCanvas.EditingMode == InkCanvasEditingMode.None)
+                if (!isInMultiTouchMode && boardInkType != 3 && inkCanvas.EditingMode == InkCanvasEditingMode.None)
                 {
                     inkCanvas.EditingMode = lastInkCanvasEditingMode;
                 }

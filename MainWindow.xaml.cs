@@ -95,12 +95,14 @@ public partial class MainWindow : Window
     private readonly Dictionary<int, InkCanvas> _palmManualEraseDevices = new();
     private readonly Dictionary<int, Point> _palmManualEraseLastPoint = new();               // 该设备上一个擦除采样点（插值用）
     private readonly Dictionary<int, InkCanvas> _palmNativeEraseDevices = new();              // 原生 EraseByPoint 手掌擦除：设备 → 画布
+    private readonly Dictionary<int, double> _palmEraseDeviceWidths = new();                 // 手掌设备 → 接触面积算出的洞宽（屏幕 DIP，多手掌各自独立）
     private readonly Dictionary<InkCanvas, PauseInkToShapeTracker> _pauseTrackers = new();   // 停顿强制识别追踪器（每页画布一个；Unloaded 时释放）
     private readonly Dictionary<PageInkCanvas, Action<Stroke, int>> _selfDrawHandlers = new();   // 时间笔锋自绘笔画提交处理程序（Unloaded 时退订）
     private readonly Dictionary<PageInkCanvas, Action<List<LaserStrokeSnapshot>>> _laserHandlers = new();   // 激光笔淡出消失入撤销栈处理程序（Unloaded 时退订）
     // 多指书写全自绘：这些页画布的 EditingMode 被临时摘绑并置 None（原生命中管线关闭），
     // 关掉多指书写时按保存的原绑定接回。
     private readonly Dictionary<InkCanvas, BindingBase> _selfDrawBindings = new();
+    private readonly HashSet<InkCanvas> _selfDrawActive = new();   // 已进入自绘态的画布（含原模式本就为 None 无绑定可摘的情况）
     // ══ 墨迹持久化：标脏 + 300ms 去抖（D2/D3/D4）══
     private readonly HashSet<int> _dirtyPdfPages = new();                 // 待写 PDF 页号（0-based）
     private bool _dirtyBoardInk;                                          // 画板画布待写
@@ -501,6 +503,7 @@ public partial class MainWindow : Window
             if (e.PropertyName == nameof(InkToolViewModel.ActiveTool))
             {
                 EndSmartEraser();   // 工具切换：先结束智能擦会话并恢复基础光标
+                EndAllMultiEraser();   // 工具切换：结束多指书写 + 橡皮的手动多设备擦除
                 ResetEraserVisual();   // 隐藏画布矢量橡皮视觉并清指针状态
                 ExitTempMultiFingerMode();   // 工具切换：临时多指书写立即退出（清标志/停计时/恢复绑定）
                 if (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser)
@@ -553,11 +556,14 @@ public partial class MainWindow : Window
             else if (e.PropertyName == nameof(InkToolViewModel.EditingMode))
             {
                 EndSmartEraser();   // 橡皮模式切换：结束旧会话
+                EndAllMultiEraser();   // 橡皮模式切换：多指橡皮按新模式的设备会话重新建立
                 ResetEraserVisual();
                 UpdateEraserShapes();
                 // 确定性同步页面画布 EditingMode（不依赖绑定时序/完整性：个别页绑定被摘后脱钩时也能立即生效）
                 SyncPageEditingModes();
             }
+            else if (e.PropertyName == nameof(InkToolViewModel.IsMultiFingerInk))
+                EndAllMultiEraser();   // 多指书写开关变化：结束多指橡皮（改为走原生命名管线的模式）
             // 工具切换 / 橡皮粗细 / 画笔粗细 / 画笔光标开关（ShowPenCursor 变更会通知 ForceCursor）变化时刷新自定义光标。
             UpdateInkCursor();
             RefreshTimePressureArmed();   // 笔锋样式/工具/颜色变化时重算时间笔锋武装状态
@@ -1385,13 +1391,17 @@ public partial class MainWindow : Window
             Point p = e.GetTouchPoint(palmCanvas).Position;
             Point last = _palmManualEraseLastPoint.TryGetValue(e.TouchDevice.Id, out var l) ? l : p;
             _palmManualEraseLastPoint[e.TouchDevice.Id] = p;
-            ErasePalmSegment(palmCanvas, last, p, _palmEraseScreenSize / _viewModel.DisplayScale);
+            double palmWidthScreen = _palmEraseDeviceWidths.TryGetValue(e.TouchDevice.Id, out var pw) ? pw : _palmEraseScreenSize;
+            ErasePalmSegment(palmCanvas, last, p, palmWidthScreen / _viewModel.DisplayScale);
             ShowPalmEraserVisual(e.TouchDevice.Id, palmCanvas, p);
         }
         else if (_palmNativeEraseDevices.TryGetValue(e.TouchDevice.Id, out var nativePalmCanvas))
         {
             ShowPalmEraserVisual(e.TouchDevice.Id, nativePalmCanvas, e.GetTouchPoint(nativePalmCanvas).Position);
         }
+        // 多指书写 + 橡皮：多设备手动擦除（多指同时擦）
+        if (_multiEraserDevices.TryGetValue(e.TouchDevice.Id, out var multiDev))
+            MoveMultiEraserDevice(e.TouchDevice.Id, e.GetTouchPoint(multiDev.Canvas).Position);
         if (!_pdfTouchPoints.ContainsKey(e.TouchDevice.Id))
             return;
         _pdfTouchPoints[e.TouchDevice.Id] = e.TouchDevice.GetTouchPoint(PagesScrollViewer).Position;
@@ -1403,6 +1413,7 @@ public partial class MainWindow : Window
     private void PdfView_PreviewTouchUp(object? sender, TouchEventArgs e)
     {
         EndPalmEraseForDevice(e.TouchDevice.Id);   // 手掌擦除结束（主出口：祖先隧道事件，任何捕获归属都能收到）
+        EndMultiEraserDevice(e.TouchDevice.Id);    // 多指书写 + 橡皮：该触摸设备抬起，结束其手动擦除会话
         EndSmartEraserTouchIfMatch(e.TouchDevice.Id);   // 智能擦触摸抬手兜底（祖先隧道优先级最高）
         _pdfTouchPoints.Remove(e.TouchDevice.Id);   // 无条件清理：不依赖计数集合是否同步（残留点会污染两指距离）
         bool wasTracked = _pdfActiveTouchIds.Remove(e.TouchDevice.Id);
@@ -2114,6 +2125,8 @@ public partial class MainWindow : Window
         if (_laserHandlers.Remove(pageCanvas, out var laserHandler))
             pageCanvas.Controller.LaserStrokesVanished -= laserHandler;
         _selfDrawBindings.Remove(pageCanvas);   // 多指书写摘下的原绑定随画布释放，防字典持有已卸载页
+        _selfDrawActive.Remove(pageCanvas);
+        EndMultiEraserForCanvas(pageCanvas);   // 卸载页上的多指橡皮设备结束，防视觉/会话残留
         pageCanvas.Controller.DetachOverlay();   // 先释放渲染线程 VisualTarget/视觉层，再移除 Overlay
         if (pageCanvas.Controller.Overlay.Parent is Panel host)
             host.Children.Remove(pageCanvas.Controller.Overlay);
@@ -2156,6 +2169,8 @@ public partial class MainWindow : Window
                 shapeIsWaitUntilNextTouchDown = false;
         }
         EndPalmEraseForDevice(e.TouchDevice.Id);   // 捕获丢失时同样结束手掌擦除，防残留状态
+        if (!e.TouchDevice.IsActive)
+            EndMultiEraserDevice(e.TouchDevice.Id);   // 捕获丢失时不残留多指橡皮设备
         if (_pdfActiveTouchIds.Count == 0 && !e.TouchDevice.IsActive)
         {
             _pdfTouchPoints.Clear();
@@ -2217,9 +2232,11 @@ public partial class MainWindow : Window
         pageCanvas.Controller.SetLaserArmed(laser);
         // 多指书写全自绘：画笔模式下关闭原生命中管线，全部设备由叠加层自绘并自提交。
         // 必须带工具门：橡皮/选择/形状下不能自绘，否则会边擦边写。
+        // 多指书写 + 橡皮：同样摘绑置 None，由多指手动橡皮引擎接管（多指同时擦）。
         bool multiFinger = IsMultiFingerSelfDraw;
+        bool manualEraser = IsMultiFingerManualEraser;
         pageCanvas.Controller.SelfDrawAllDevices = multiFinger;
-        ApplySelfDrawEditingMode(pageCanvas, multiFinger);
+        ApplySelfDrawEditingMode(pageCanvas, multiFinger || manualEraser);
         pageCanvas.DefaultDrawingAttributes.IgnorePressure = ignorePressure;   // 各页共享 VM DA 实例，幂等直改（对齐 ApplyEraserShapeForMode 写法）
         // 同步湿墨渲染配置/DA 快照：直接传 VM 的最新 DA（换色时页面绑定可能晚于本通知更新，读画布会拿到旧颜色）
         pageCanvas.Controller.SyncWetAttributes(_viewModel.InkTool.DrawingAttributes);
@@ -2233,14 +2250,20 @@ public partial class MainWindow : Window
            && _viewModel.InkTool.ShapeDrawMode == 0;
 
     /// <summary>多指书写全自绘时把该页 EditingMode 摘绑并置 None（关闭原生命中管线），关闭时接回原绑定。
-    /// 原绑定是 XAML 的 OneWay 绑定，直接赋值会丢绑定，必须"摘→赋值→接回"。</summary>
+    /// 原绑定是 XAML 的 OneWay 绑定，直接赋值会丢绑定，必须"摘→赋值→接回"。
+    /// 多指书写 + 橡皮（手动多指橡皮）共用同一摘绑机制。</summary>
     private void ApplySelfDrawEditingMode(PageInkCanvas canvas, bool selfDraw)
     {
         var modeProperty = InkCanvas.EditingModeProperty;
         if (selfDraw)
         {
-            if (_selfDrawBindings.ContainsKey(canvas) || canvas.EditingMode == InkCanvasEditingMode.None)
+            if (_selfDrawActive.Contains(canvas))
+            {
+                // 已进入自绘态：只确保值仍为 None（防止其它同步路径改回）
+                if (canvas.EditingMode != InkCanvasEditingMode.None)
+                    canvas.EditingMode = InkCanvasEditingMode.None;
                 return;
+            }
             var expression = BindingOperations.GetBindingExpression(canvas, modeProperty);
             if (expression?.ParentBinding is BindingBase binding)
             {
@@ -2248,10 +2271,12 @@ public partial class MainWindow : Window
                 BindingOperations.ClearBinding(canvas, modeProperty);
             }
             canvas.EditingMode = InkCanvasEditingMode.None;
+            _selfDrawActive.Add(canvas);
         }
-        else if (_selfDrawBindings.Remove(canvas, out var saved))
+        else if (_selfDrawActive.Remove(canvas))
         {
-            BindingOperations.SetBinding(canvas, modeProperty, saved);
+            if (_selfDrawBindings.Remove(canvas, out var saved))
+                BindingOperations.SetBinding(canvas, modeProperty, saved);
             EndAllPalmEraseForCanvas(canvas);   // 自绘模式结束：手动手掌擦除语义不再成立，清掉残态
         }
     }
@@ -2288,11 +2313,11 @@ public partial class MainWindow : Window
     /// "开画笔光标的批注"与浏览模式保持 WPF 内置。
     /// 手掌擦除期间光标直径 = 手掌接触面积算出的擦除洞（与洞严格等大），不再用橡皮粗细。
     /// EraserShape / DrawingAttributes / ForceCursor 等粗细逻辑零改动。</summary>
-    /// <summary>面积擦/智能擦工具（非墨迹擦）画布使用空白光标。</summary>
+    /// <summary>面积擦/智能擦工具（非墨迹擦）画布使用空白光标；多指书写 + 橡皮的手动多指橡皮（含墨迹擦）也用空白光标。</summary>
     private bool IsPointEraserCursorMode
         => _viewModel.InkTool.ActiveTool == InkToolMode.Eraser
            && _viewModel.InkTool.ShapeDrawMode == 0
-           && _viewModel.InkTool.EraserMode != 2;
+           && (_viewModel.InkTool.EraserMode != 2 || IsMultiFingerManualEraser);
 
     /// <summary>画布是否使用空白光标：工具橡皮的面积擦/智能擦，或正在手掌擦除的画布；其余画布正常光标。
     /// 橡皮外观由画布内 EraserBoardVisual 绘制（含手掌擦除）。</summary>
@@ -2420,6 +2445,7 @@ public partial class MainWindow : Window
             UntrackStrokeCollection(strokes);
         _strokePage.Clear();   // 与 _trackedStrokePages 同步清（换文档防串页）
         EndSmartEraser();
+        EndAllMultiEraser();
         ResetEraserVisual();
         AddedStroke = null;
         ReplacedStroke = null;
@@ -2710,6 +2736,16 @@ public partial class MainWindow : Window
         if (_palmEraseCanvases.Contains(inkCanvas))
             return;
 
+        // 多指书写 + 橡皮：鼠标作为手动多设备擦除引擎的一个设备（多指同时擦时鼠标也可用）
+        if (IsMultiFingerManualEraser && !_inkGestureSuppressed
+            && e.ChangedButton == MouseButton.Left && e.StylusDevice == null)
+        {
+            StartMultiEraserDevice(MouseMultiEraserDeviceId, inkCanvas, e.GetPosition(inkCanvas), isPalm: false);
+            if (_multiEraserDevices.ContainsKey(MouseMultiEraserDeviceId))
+                inkCanvas.CaptureMouse();
+            return;
+        }
+
         // 智能擦：手动会话接管（鼠标来源且未处于手势抑制；手写笔/触摸走各自入口）
         if (IsSmartEraserActive && !_inkGestureSuppressed && _smartEraserSession == null
             && e.ChangedButton == MouseButton.Left && e.StylusDevice == null)
@@ -2727,13 +2763,29 @@ public partial class MainWindow : Window
             inkCanvas.EraserShape = new RectangleStylusShape(size, InkCircleCursor.EraserBoardHeight(size));
         }
         // 墨迹擦：不重设形状（保持 5×5，画板同款——按下重设会把面积擦大矩形写回，点擦光标白方块复现）
+
+        // 起笔后在画布上保持鼠标捕获：笔画经过墨迹栏/弹出面板区域时输入仍路由到本画布，不断开墨迹收集
+        // （落点在墨迹栏上时事件到不了画布，天然保持"禁止在墨迹栏起笔"）。
+        if (e.ChangedButton == MouseButton.Left && e.StylusDevice == null && ShouldCaptureCanvasInputForInk)
+        {
+            inkCanvas.CaptureMouse();
+            try { inkCanvas.CaptureStylus(); } catch { }
+        }
     }
 
-    /// <summary>是否手掌接触：橡皮菜单「手掌擦除」开关开、处于批注书写模式、非形状/选择遮罩、
-    /// 接触宽度超阈值（笔尖档 10 / 手指档 30，由「笔尖模式」开关选择）。橡皮工具与其它模式一律不介入。</summary>
+    /// <summary>画布起笔后是否需要捕获输入（笔/普通橡皮、非形状手绘、非手势抑制、无选区遮罩）：
+    /// 起笔后经过墨迹栏/弹出面板仍保持路由到画布，只禁止在墨迹栏区域起笔。</summary>
+    private bool ShouldCaptureCanvasInputForInk
+        => !_inkGestureSuppressed && !IsAnySelectionCoverVisible
+           && _viewModel.InkTool.ShapeDrawMode == 0
+           && (_viewModel.InkTool.ActiveTool == InkToolMode.Pen
+               || (_viewModel.InkTool.ActiveTool == InkToolMode.Eraser && !IsSmartEraserActive));
+
+    /// <summary>是否手掌接触：橡皮菜单「手掌擦除」开关开、处于批注书写/橡皮工具、非形状/选择遮罩、
+    /// 接触宽度超阈值（笔尖档 10 / 手指档 30，由「笔尖模式」开关选择）。选择/形状模式不介入。</summary>
     private bool IsPalmTouch(TouchEventArgs e)
         => _viewModel.Settings.IsPalmEraseEnabled
-           && _viewModel.InkTool.ActiveTool == InkToolMode.Pen
+           && (_viewModel.InkTool.ActiveTool == InkToolMode.Pen || _viewModel.InkTool.ActiveTool == InkToolMode.Eraser)
            && _viewModel.InkTool.ShapeDrawMode == 0
            && !IsAnySelectionCoverVisible
            // 反向笔尖无需特判：其接触面积远小于 50/175 阈值，天然不会命中（TouchEventArgs 无 StylusDevice 可查）
@@ -2752,6 +2804,11 @@ public partial class MainWindow : Window
     {
         if (sender is not InkCanvas canvas || !_viewModel.InkTool.IsInkMode)
             return;
+        // 触摸起笔后在画布上保持 Touch 捕获：手指经过墨迹栏/弹出面板区域时仍路由到画布，不断开墨迹收集
+        if (ShouldCaptureCanvasInputForInk)
+        {
+            try { canvas.CaptureTouch(e.TouchDevice); } catch { }
+        }
         EndPalmEraseForDevice(e.TouchDevice.Id);   // 同设备号再次落下 = 上次抬指丢失，先清残留（防"边写边擦"）
         bool laserMode = _viewModel.InkTool.InkType == InkPenType.Laser
                          && _viewModel.InkTool.ActiveTool == InkToolMode.Pen
@@ -2764,8 +2821,9 @@ public partial class MainWindow : Window
             return;
         }
         bool selfDraw = IsMultiFingerSelfDraw;
-        if (canvas.EditingMode != InkCanvasEditingMode.Ink && !selfDraw)
-            return;                                   // 橡皮/选择/形状模式不介入
+        bool eraserTool = _viewModel.InkTool.ActiveTool == InkToolMode.Eraser;
+        if (canvas.EditingMode != InkCanvasEditingMode.Ink && !selfDraw && !eraserTool)
+            return;                                   // 选择/形状模式不介入（橡皮模式也触发手掌擦）
         if (_inkGestureSuppressed || !IsPalmTouch(e))
             return;                                   // 双指手势进行中让位
 
@@ -2775,12 +2833,26 @@ public partial class MainWindow : Window
 
         // 手掌擦除尺寸 = 触点接触面积 ÷3（对齐 ICA：仅 TouchDown 设一次，不随 TouchMove 逐帧更新）
         _palmEraseScreenSize = PalmEraseMetrics.GetTouchFootprintSize(e);          // 光标尺寸与洞同源
+        _palmEraseDeviceWidths[e.TouchDevice.Id] = _palmEraseScreenSize;           // 按设备独立记录（多手掌各自尺寸）
         double size = _palmEraseScreenSize / _viewModel.DisplayScale;               // 页面坐标抵消缩放
 
-        if (selfDraw)
+        if (selfDraw || eraserTool)
         {
-            // 自绘模式：不切 EditingMode（改动会释放笔捕获、打断其他手指的湿墨），改为手动路径擦除
+            // 自绘模式 / 橡皮模式：不切到 EraseByPoint（会打断其他手指湿墨或多指橡皮管线），改为手动路径擦除
             canvas.EraserShape = new RectangleStylusShape(size, InkCircleCursor.EraserBoardHeight(size));
+            // 非多指橡皮的原生橡皮模式（面积擦 EraseByPoint / 墨迹擦 EraseByStroke）：手掌落指时原生橡皮同样会
+            // 命中该触摸设备（墨迹擦会整笔误删、面积擦只用小洞），故临时摘绑置 None 屏蔽原生处理，结束恢复；
+            // 多指书写 + 橡皮与智能擦的 EditingMode 本已是 None，无需处理。
+            if (eraserTool && !selfDraw && !IsMultiFingerManualEraser
+                && canvas.EditingMode != InkCanvasEditingMode.None)
+            {
+                var eraserModeProperty = InkCanvas.EditingModeProperty;
+                var eraserBinding = BindingOperations.GetBindingExpression(canvas, eraserModeProperty);
+                if (eraserBinding != null)
+                    BindingOperations.ClearBinding(canvas, eraserModeProperty);
+                canvas.EditingMode = InkCanvasEditingMode.None;
+                _palmNativeEraseDevices[e.TouchDevice.Id] = canvas;   // 结束手掌擦时按既有原生分支恢复 EditingMode
+            }
             _palmManualEraseDevices[e.TouchDevice.Id] = canvas;
             Point p = e.GetTouchPoint(canvas).Position;
             _palmManualEraseLastPoint[e.TouchDevice.Id] = p;
@@ -2832,11 +2904,15 @@ public partial class MainWindow : Window
                     BindingOperations.SetBinding(nativeCanvas, modeProperty, binding.ParentBinding);
             }
         }
+        _palmEraseDeviceWidths.Remove(deviceId);
         if (!ended)
             return;
         FlushEraserBatch();
         if (_palmEraseCanvases.Count == 0)
+        {
             _palmEraseScreenSize = 0;   // 洞宽归零，光标按当前工具恢复
+            _palmEraseDeviceWidths.Clear();
+        }
         UpdateInkCursor();
         HidePalmEraserVisual(deviceId);
         if (_palmEraseCanvases.Count == 0)
@@ -2863,19 +2939,7 @@ public partial class MainWindow : Window
     /// <summary>沿 a→b 按擦除洞尺寸插值取点，交给 StrokeCollection.Erase 做面积擦（与 InkCanvas 面积擦同命中算法）。
     /// 插值步长取洞宽的 1/3，保证快速拖动不留缝。</summary>
     private static void ErasePalmSegment(InkCanvas canvas, Point a, Point b, double size)
-    {
-        if (canvas.Strokes.Count == 0)
-            return;
-        size = Math.Max(1.0, size);
-        var shape = new RectangleStylusShape(size, InkCircleCursor.EraserBoardHeight(size));
-        double dist = (b - a).Length;
-        int steps = Math.Max(1, (int)Math.Ceiling(dist / Math.Max(1.0, size / 3)));
-        var points = new List<Point>(steps);
-        for (int i = 1; i <= steps; i++)
-            points.Add(new Point(a.X + (b.X - a.X) * i / steps, a.Y + (b.Y - a.Y) * i / steps));
-        try { canvas.Strokes.Erase(points, shape); }
-        catch { }   // 集合在途变化（滚出卸载等）不阻断主流程
-    }
+        => EraserStrokes.EraseAreaSegment(canvas, a, b, size);
 
     /// <summary>双指手势期间彻底禁止擦除：WPF 的擦除命中测试器在落笔时锁定 EraserShape
     /// （EraserBehavior.StylusInputBegin），中途换形状对在途擦除无效；StrokeErasing 是命中回调里
@@ -2891,6 +2955,14 @@ public partial class MainWindow : Window
     {
         if (sender is not InkCanvas inkCanvas || inkCanvas.DataContext is not PageModel)
             return;
+
+        // 多指书写 + 橡皮：鼠标擦除会话抬手结束（释放鼠标捕获）
+        if (_multiEraserDevices.TryGetValue(MouseMultiEraserDeviceId, out var mouseDev)
+            && ReferenceEquals(mouseDev.Canvas, inkCanvas) && e.StylusDevice == null)
+        {
+            EndMultiEraserDevice(MouseMultiEraserDeviceId);
+            try { if (inkCanvas.IsMouseCaptured) inkCanvas.ReleaseMouseCapture(); } catch { }
+        }
 
         // 智能擦鼠标会话抬手：结束会话并释放鼠标捕获（触控/笔提升的 MouseUp 不结束对应会话）
         if (_smartEraserSession != null && !_smartEraserPointerIsTouch
@@ -2924,6 +2996,8 @@ public partial class MainWindow : Window
     /// 智能擦笔会话同时在此结束并释放手写笔捕获。</summary>
     private void PageCanvas_StylusUp(object? sender, StylusEventArgs e)
     {
+        if (e.StylusDevice != null)
+            EndMultiEraserDevice(e.StylusDevice.Id);   // 多指书写 + 橡皮：手写笔擦除设备抬手
         if (sender is InkCanvas canvas && _smartEraserSession != null && !_smartEraserPointerIsTouch
             && ReferenceEquals(_smartEraserCanvas, canvas))
         {
@@ -2938,10 +3012,27 @@ public partial class MainWindow : Window
     {
         if (!_inkGestureSuppressed)
             CloseGestureCommitWindow();
+        // 手写笔/触摸提升 Stylus 起笔后在画布上保持捕获：经过墨迹栏/弹出面板区域时仍路由到画布，不断开墨迹收集
+        if (sender is InkCanvas captureCanvas && e.StylusDevice != null && ShouldCaptureCanvasInputForInk)
+        {
+            try { captureCanvas.CaptureStylus(); } catch { }
+        }
         if (sender is InkCanvas canvas && e.StylusDevice != null
             && e.StylusDevice.TabletDevice?.Type != TabletDeviceType.Touch)
         {
-            if (IsSmartEraserActive && !_inkGestureSuppressed && _smartEraserSession == null)
+            if (IsMultiFingerManualEraser && !_inkGestureSuppressed)
+            {
+                // 多指书写 + 橡皮：手写笔作为多设备手动擦除引擎的一个设备
+                if (!_multiEraserDevices.ContainsKey(e.StylusDevice.Id))
+                {
+                    StartMultiEraserDevice(e.StylusDevice.Id, canvas, e.GetPosition(canvas), isPalm: false);
+                    if (_multiEraserDevices.ContainsKey(e.StylusDevice.Id))
+                    {
+                        try { canvas.CaptureStylus(); } catch { }
+                    }
+                }
+            }
+            else if (IsSmartEraserActive && !_inkGestureSuppressed && _smartEraserSession == null)
             {
                 StartSmartEraser(canvas, e.GetPosition(canvas), EraserPointerKind.Pen);
                 if (_smartEraserSession != null)
@@ -2968,7 +3059,9 @@ public partial class MainWindow : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
             _eraserFlushQueued = false;
-            if (!(_inkGestureSuppressed && _viewModel.InkTool.ActiveTool == InkToolMode.Eraser))
+            // 多指橡皮中途抬一指：还有其他设备在擦则不落账（由最后抬起的 EndMultiEraserDevice 统一 Flush）
+            if (!(_inkGestureSuppressed && _viewModel.InkTool.ActiveTool == InkToolMode.Eraser)
+                && _multiEraserDevices.Count == 0)
                 FlushEraserBatch();
         }));
     }

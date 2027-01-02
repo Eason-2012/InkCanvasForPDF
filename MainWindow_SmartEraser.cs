@@ -26,7 +26,8 @@ public partial class MainWindow
     private EventHandler<TouchEventArgs>? _pageSmartTouchUpHandler;
 
     private bool IsSmartEraserActive
-        => _viewModel.InkTool.ActiveTool == InkToolMode.Eraser && _viewModel.InkTool.EraserMode == 0;
+        => _viewModel.InkTool.ActiveTool == InkToolMode.Eraser && _viewModel.InkTool.EraserMode == 0
+           && !IsMultiFingerManualEraser;   // 多指书写 + 橡皮由多设备手动引擎接管，不走单会话
 
     private void InitSmartEraserHandlers()
     {
@@ -211,7 +212,16 @@ public partial class MainWindow
 
     private void PageCanvas_SmartMouseMove(object sender, MouseEventArgs e)
     {
-        if (sender is not InkCanvas canvas || _smartEraserSession == null)
+        if (sender is not InkCanvas canvas)
+            return;
+        // 多指书写 + 橡皮：鼠标设备的手动擦除会话
+        if (_multiEraserDevices.TryGetValue(MouseMultiEraserDeviceId, out var mouseDev))
+        {
+            if (e.StylusDevice == null && ReferenceEquals(mouseDev.Canvas, canvas))
+                MoveMultiEraserDevice(MouseMultiEraserDeviceId, e.GetPosition(canvas));
+            return;
+        }
+        if (_smartEraserSession == null)
             return;
         if (_smartEraserPointerIsTouch || !ReferenceEquals(_smartEraserCanvas, canvas) || e.StylusDevice != null)
             return;
@@ -220,11 +230,19 @@ public partial class MainWindow
 
     private void PageCanvas_SmartStylusMove(object? sender, StylusEventArgs e)
     {
-        if (sender is not InkCanvas canvas || _palmEraseCanvases.Count > 0)
+        if (sender is not InkCanvas canvas)
             return;
         if (e.StylusDevice == null || e.StylusDevice.TabletDevice?.Type == TabletDeviceType.Touch)
             return;
         Point pos = e.GetPosition(canvas);
+        // 多指书写 + 橡皮：手写笔设备的手动擦除会话（可与手掌擦并存，放在手掌 guard 之前）
+        if (_multiEraserDevices.ContainsKey(e.StylusDevice.Id))
+        {
+            MoveMultiEraserDevice(e.StylusDevice.Id, pos);
+            return;
+        }
+        if (_palmEraseCanvases.Count > 0)
+            return;
         if (_smartEraserSession != null && !_smartEraserPointerIsTouch
             && ReferenceEquals(_smartEraserCanvas, canvas))
         {
@@ -243,6 +261,17 @@ public partial class MainWindow
     {
         if (sender is not InkCanvas canvas || e.TouchDevice == null)
             return;
+        // 多指书写 + 橡皮：多设备手动擦除引擎接管（多指同时擦）
+        if (IsMultiFingerManualEraser)
+        {
+            if (IsPalmTouch(e))
+                return;   // 手掌走手掌手动面积擦路径
+            if (!_multiEraserDevices.ContainsKey(e.TouchDevice.Id))
+                StartMultiEraserDevice(e.TouchDevice.Id, canvas, e.GetTouchPoint(canvas).Position, isPalm: false);
+            return;
+        }
+        if (IsPalmTouch(e))
+            return;   // 手掌走手掌擦路径，不启动智能擦单会话/触摸视觉
         if (!IsEraserVisualActive || _palmEraseCanvases.Contains(canvas))
             return;
         if (_smartEraserSession != null || _pdfActiveTouchIds.Count > 1)
@@ -289,6 +318,7 @@ public partial class MainWindow
     {
         if (e.TouchDevice == null)
             return;
+        EndMultiEraserDevice(e.TouchDevice.Id);   // 多指书写 + 橡皮：兜底结束该设备（祖先隧道通常已处理，幂等）
         EndSmartEraserTouchIfMatch(e.TouchDevice.Id);
     }
 }

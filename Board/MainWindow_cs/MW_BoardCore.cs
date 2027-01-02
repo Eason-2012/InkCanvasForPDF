@@ -180,12 +180,27 @@ namespace InkCanvasForPDF.Board
         }
 
         /// <summary>多触摸画笔模式固定 EditingMode=None：原生命中管线完全关闭，全部设备由时间笔锋叠加层
-        /// 自绘并在抬笔自提交（单一收墨管线）。橡皮/选择/形状工具不在此列，保持内建行为。</summary>
+        /// 自绘并在抬笔自提交（单一收墨管线）。多触摸 + 橡皮同样压成 None，由多指手动橡皮引擎接管
+        /// （WPF 原生命中管线一次只处理一个设备，无法多指同时擦）。选择/形状工具不在此列，保持内建行为。</summary>
         private void ApplyMultiTouchEditingMode()
         {
-            if ((!isInMultiTouchMode && boardInkType != 3) || forceEraser || drawingShapeMode != 0)
+            if (drawingShapeMode != 0)
                 return;
-            if (inkCanvas.EditingMode != InkCanvasEditingMode.Ink)
+            if (!isInMultiTouchMode)
+            {
+                if (boardInkType != 3 || forceEraser)
+                    return;   // 非多触摸：仅激光笔固定 None；非多触摸橡皮保持原生命中管线
+                if (inkCanvas.EditingMode != InkCanvasEditingMode.Ink)
+                    return;
+                _multiTouchModeGuard = true;
+                try { inkCanvas.EditingMode = InkCanvasEditingMode.None; }
+                finally { _multiTouchModeGuard = false; }
+                return;
+            }
+            bool needSuppress = forceEraser
+                ? inkCanvas.EditingMode is InkCanvasEditingMode.EraseByPoint or InkCanvasEditingMode.EraseByStroke or InkCanvasEditingMode.Ink
+                : inkCanvas.EditingMode == InkCanvasEditingMode.Ink;
+            if (!needSuppress)
                 return;
             _multiTouchModeGuard = true;
             try { inkCanvas.EditingMode = InkCanvasEditingMode.None; }
@@ -250,6 +265,7 @@ namespace InkCanvasForPDF.Board
             if (mode != null)
             {
                 EndSmartEraser();   // 切工具：结束智能擦会话并恢复基础光标（触摸落笔触发的无参隐藏不结束会话）
+                EndAllMultiEraser();   // 切工具：结束多触摸手动多指橡皮设备
                 ResetEraserVisualState();
             }
             PopupFlyAnimator.FlyOut(BoardPenPalettePopup, BoardPenPalette);   // 对齐 PDF：弹层随 Popup 关闭（点色块/换工具即关，滑出动画幂等）
@@ -393,6 +409,14 @@ namespace InkCanvasForPDF.Board
             {
                 iniP = e.GetPosition(inkCanvas);
             }
+            // 起笔后在画布上保持鼠标捕获：笔画经过墨迹栏/弹出面板区域时输入仍路由到本画布，不断开墨迹收集
+            // （落点在墨迹栏上时事件到不了画布，天然保持"禁止在墨迹栏起笔"）。
+            if (e.ChangedButton == MouseButton.Left && e.StylusDevice == null
+                && drawingShapeMode == 0 && !_eraseGestureBatchGuard)
+            {
+                inkCanvas.CaptureMouse();
+                try { inkCanvas.CaptureStylus(); } catch { }
+            }
         }
 
         // ICA MW_ShapeDrawing.cs:1479-1485
@@ -441,7 +465,8 @@ namespace InkCanvasForPDF.Board
             ShapeDrawing_MouseUp();
 
             // 面积擦提交并复位（ICA L1590-1595）：累加器必须在此清空，否则下次擦除撞“重复的笔画”
-            if (!_eraseGestureBatchGuard)
+            // 多指橡皮中途抬一指：还有其他设备在擦则不落账（由最后抬起的 EndMultiEraserDevice 统一 Flush）
+            if (!_eraseGestureBatchGuard && _multiEraserDevices.Count == 0)
                 FlushEraseBatch();
 
             // 选择/移动笔迹提交（ICA L1615-1623）
@@ -522,7 +547,8 @@ namespace InkCanvasForPDF.Board
             if (_boardPalmManualLastPoint.TryGetValue(e.TouchDevice.Id, out Point palmLast))
             {
                 Point cur = e.GetTouchPoint(inkCanvas).Position;
-                EraseBoardPalmSegment(palmLast, cur, _palmEraseWidth);
+                double palmWidth = _boardPalmWidths.TryGetValue(e.TouchDevice.Id, out var pw) ? pw : _palmEraseWidth;
+                EraseBoardPalmSegment(palmLast, cur, palmWidth);
                 _boardPalmManualLastPoint[e.TouchDevice.Id] = cur;
                 return;
             }
