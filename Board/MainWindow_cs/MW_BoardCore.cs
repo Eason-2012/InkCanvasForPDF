@@ -84,6 +84,9 @@ namespace InkCanvasForPDF.Board
                 inkCanvas.Strokes.Add(stroke);
                 inkCanvas_StrokeCollected(inkCanvas, new InkCanvasStrokeCollectedEventArgs(stroke));
             };
+            // 激光笔抬手入撤销栈（激光无干墨，撤销移除可见层/重做重显并重新走 1s+1s 淡出）
+            inkCanvas.Controller.LaserStrokeReady += (snapshot, deviceId) =>
+                timeMachine.CommitLaserStrokeHistory(snapshot);
             // 会话结束（含中断/补收笔）：清掉同设备可能残留的 ICA 预览视觉（挂在 Children 上，不参与命中，
             // 抬笔丢失时会变成擦不到、选不中的僵尸笔）
             inkCanvas.Controller.SessionEnded += deviceId =>
@@ -114,23 +117,32 @@ namespace InkCanvasForPDF.Board
             bool inkMode = penMode && (isInMultiTouchMode
                                        || inkCanvas.EditingMode == InkCanvasEditingMode.Ink
                                        || _gestureInkFrozen);   // 双指手势停墨保留中：武装保持，湿墨不许被 AbortStroke 清掉
+            bool laserMode = penMode && boardInkType == 3;
             bool armed = Settings.Canvas.InkStyle == 3
                          && boardInkType != 2
+                         && boardInkType != 3
                          && inkMode;
             c.SetCollectArmed(armed);
             // 屏蔽模式（0/1 笔锋 + 硬笔）：屏蔽默认湿墨、叠加层等宽自绘（与时间笔锋互斥，依 InkStyle 分流）
             bool shield = Settings.Canvas.InkStyle is 0 or 1
                           && !_pressureEnabled
                           && boardInkType != 2
+                          && boardInkType != 3
                           && inkMode;
             c.SetShieldArmed(shield);
+            // 激光笔：只画叠加层、不提交干墨、抬手整条淡出；切出激光自动中止并清除全部激光层
+            c.SetLaserArmed(laserMode);
             // 多触摸模式：全部设备（手指/数位笔/鼠标）交叠加层绘制并在抬笔自提交——画笔模式固定 EditingMode=None，
             // 原生命中管线已关闭，不存在双份湿墨。必须带 penMode：橡皮/选择/形状下不能采集，否则边擦边写。
+            // 激光笔：多触摸模式下全设备自绘（多指同时画激光）；非多触摸仅主设备（第二指走手势）。
             c.SelfDrawAllDevices = isInMultiTouchMode && penMode;
-            // 等宽：默认（开关关）荧光笔忽略硬件压力，开关开时荧光笔同权吃压；关闭笔锋(2)+硬笔同样走 WPF 渲染层开关（不再抬笔归一）
+            // 等宽：默认（开关关）荧光笔忽略硬件压力，开关开时荧光笔同权吃压；关闭笔锋(2)+硬笔同样走 WPF 渲染层开关（不再抬笔归一）；激光笔恒定无压感
             inkCanvas.DefaultDrawingAttributes.IgnorePressure =
-                (boardInkType == 2 && !_highlighterPressureEnabled) || (Settings.Canvas.InkStyle == 2 && !_pressureEnabled);
+                boardInkType == 3
+                || (boardInkType == 2 && !_highlighterPressureEnabled)
+                || (Settings.Canvas.InkStyle == 2 && !_pressureEnabled);
             c.SyncWetAttributes();   // 同步湿墨渲染配置/DA 快照（渲染线程不读画布对象）
+            ApplyMultiTouchEditingMode();   // 激光笔强制 EditingMode=None（叠加层唯一收墨管线）
         }
 
         private void loadPenCanvas()
@@ -171,7 +183,7 @@ namespace InkCanvasForPDF.Board
         /// 自绘并在抬笔自提交（单一收墨管线）。橡皮/选择/形状工具不在此列，保持内建行为。</summary>
         private void ApplyMultiTouchEditingMode()
         {
-            if (!isInMultiTouchMode || forceEraser || drawingShapeMode != 0)
+            if ((!isInMultiTouchMode && boardInkType != 3) || forceEraser || drawingShapeMode != 0)
                 return;
             if (inkCanvas.EditingMode != InkCanvasEditingMode.Ink)
                 return;

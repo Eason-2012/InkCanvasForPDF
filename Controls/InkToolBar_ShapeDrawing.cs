@@ -173,6 +173,13 @@ public partial class InkToolBar
     private void SelectShape(int mode)
     {
         if (Vm is not { } vm) return;
+        if (vm.InkTool.InkType == InkPenType.Laser)
+        {
+            // 激光笔页签下选图形：自动切回硬笔页签（避免用激光 DA 画干墨图形）
+            if (PivotInk.SelectedIndex != 0)
+                PivotInk.SelectedIndex = 0;
+            vm.InkTool.SwitchInkType(InkPenType.Hard);
+        }
         vm.InkTool.SetActiveTool(InkToolMode.Pen);   // 内部会先清 ShapeDrawMode，须再设回
         vm.InkTool.IsShapeLongPressSelected = _isLongPressSelected;
         vm.InkTool.ShapeDrawMode = mode;   // 高亮由 InkToolBar 的 ShapeDrawMode 订阅统一驱动（对齐画板）

@@ -61,6 +61,7 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
         PreviewInkHard.SizeChanged += (_, _) => RefreshInkPreview();
         PreviewInkSoft.SizeChanged += (_, _) => RefreshInkPreview();
         PreviewInkHighlighter.SizeChanged += (_, _) => RefreshInkPreview();
+        PreviewInkLaser.SizeChanged += (_, _) => RefreshInkPreview();
         // 图形面板 Popup 定位（同 PenPalette：水平居中于图形按钮，方向随工具栏位置）
         ShapePalette.CustomPopupPlacementCallback =
             (popupSize, targetSize, offset) => PalettePlacement(popupSize, targetSize);
@@ -229,6 +230,10 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
                 vm.Settings.HighlighterColor = t.InkColor;
                 vm.Settings.HighlighterWidth = t.InkWidth;
                 break;
+            case InkPenType.Laser:
+                vm.Settings.LaserColor = t.InkColor;
+                vm.Settings.LaserWidth = t.InkWidth;
+                break;
         }
         vm.Settings.InkStyle = t.InkStyle;   // 笔锋全局共享
         vm.Settings.IsInkToShapeEnabled = t.IsInkToShapeEnabled;   // 墨迹纠正全局共享
@@ -264,6 +269,7 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
         ToggleSwitchMultiFingerHard.IsOn = vm.InkTool.IsMultiFingerInk;
         ToggleSwitchMultiFingerSoft.IsOn = vm.InkTool.IsMultiFingerInk;
         ToggleSwitchMultiFingerHighlighter.IsOn = vm.InkTool.IsMultiFingerInk;
+        ToggleSwitchMultiFingerLaser.IsOn = vm.InkTool.IsMultiFingerInk;
         // 两个页签（硬笔/软笔）的墨迹纠正开关同步到 VM 实际值（全局共享；荧光笔无此项）
         ToggleSwitchInkToShapeHard.IsOn = vm.InkTool.IsInkToShapeEnabled;
         ToggleSwitchInkToShapeSoft.IsOn = vm.InkTool.IsInkToShapeEnabled;
@@ -288,6 +294,9 @@ public partial class InkToolBar : System.Windows.Controls.UserControl
             case 2:
                 InkAlphaSlider.Value = vm.InkTool.InkAlpha;
                 InkHighlighterWidthSlider.Value = vm.InkTool.InkWidth;
+                break;
+            case 3:
+                InkWidthSliderLaser.Value = vm.InkTool.InkWidth;
                 break;
         }
         UpdateWidthDots();
@@ -923,31 +932,31 @@ public void ApplyFloatBarText(bool show)
     {
         if (Vm is not { } vm)
             return;
-        var sets = new (int Key, Border Hard, Border Soft, Border Hl,
-            Viewbox HardBox, Viewbox SoftBox, Viewbox HlBox)[]
+        var sets = new (int Key, Border Hard, Border Soft, Border Hl, Border Laser,
+            Viewbox HardBox, Viewbox SoftBox, Viewbox HlBox, Viewbox LaserBox)[]
         {
-            (0, BorderPenColorBlackHard, BorderPenColorBlackSoft, BorderPenColorBlackHighlighter,
-                ViewboxBtnColorBlackHardContent, ViewboxBtnColorBlackSoftContent, ViewboxBtnColorBlackHighlighterContent),
-            (5, BorderPenColorWhiteHard, BorderPenColorWhiteSoft, BorderPenColorWhiteHighlighter,
-                ViewboxBtnColorWhiteHardContent, ViewboxBtnColorWhiteSoftContent, ViewboxBtnColorWhiteHighlighterContent),
-            (6, BorderPenColorPinkHard, BorderPenColorPinkSoft, BorderPenColorPinkHighlighter,
-                ViewboxBtnColorPinkHardContent, ViewboxBtnColorPinkSoftContent, ViewboxBtnColorPinkHighlighterContent),
-            (1, BorderPenColorRedHard, BorderPenColorRedSoft, BorderPenColorRedHighlighter,
-                ViewboxBtnColorRedHardContent, ViewboxBtnColorRedSoftContent, ViewboxBtnColorRedHighlighterContent),
-            (8, BorderPenColorOrangeHard, BorderPenColorOrangeSoft, BorderPenColorOrangeHighlighter,
-                ViewboxBtnColorOrangeHardContent, ViewboxBtnColorOrangeSoftContent, ViewboxBtnColorOrangeHighlighterContent),
-            (4, BorderPenColorYellowHard, BorderPenColorYellowSoft, BorderPenColorYellowHighlighter,
-                ViewboxBtnColorYellowHardContent, ViewboxBtnColorYellowSoftContent, ViewboxBtnColorYellowHighlighterContent),
-            (11, BorderPenColorLightGreenHard, BorderPenColorLightGreenSoft, BorderPenColorLightGreenHighlighter,
-                ViewboxBtnColorLightGreenHardContent, ViewboxBtnColorLightGreenSoftContent, ViewboxBtnColorLightGreenHighlighterContent),
-            (2, BorderPenColorGreenHard, BorderPenColorGreenSoft, BorderPenColorGreenHighlighter,
-                ViewboxBtnColorGreenHardContent, ViewboxBtnColorGreenSoftContent, ViewboxBtnColorGreenHighlighterContent),
-            (3, BorderPenColorBlueHard, BorderPenColorBlueSoft, BorderPenColorBlueHighlighter,
-                ViewboxBtnColorBlueHardContent, ViewboxBtnColorBlueSoftContent, ViewboxBtnColorBlueHighlighterContent),
-            (9, BorderPenColorDeepBlueHard, BorderPenColorDeepBlueSoft, BorderPenColorDeepBlueHighlighter,
-                ViewboxBtnColorDeepBlueHardContent, ViewboxBtnColorDeepBlueSoftContent, ViewboxBtnColorDeepBlueHighlighterContent),
-            (10, BorderPenColorPurpleHard, BorderPenColorPurpleSoft, BorderPenColorPurpleHighlighter,
-                ViewboxBtnColorPurpleHardContent, ViewboxBtnColorPurpleSoftContent, ViewboxBtnColorPurpleHighlighterContent),
+            (0, BorderPenColorBlackHard, BorderPenColorBlackSoft, BorderPenColorBlackHighlighter, BorderPenColorBlackLaser,
+                ViewboxBtnColorBlackHardContent, ViewboxBtnColorBlackSoftContent, ViewboxBtnColorBlackHighlighterContent, ViewboxBtnColorBlackLaserContent),
+            (5, BorderPenColorWhiteHard, BorderPenColorWhiteSoft, BorderPenColorWhiteHighlighter, BorderPenColorWhiteLaser,
+                ViewboxBtnColorWhiteHardContent, ViewboxBtnColorWhiteSoftContent, ViewboxBtnColorWhiteHighlighterContent, ViewboxBtnColorWhiteLaserContent),
+            (6, BorderPenColorPinkHard, BorderPenColorPinkSoft, BorderPenColorPinkHighlighter, BorderPenColorPinkLaser,
+                ViewboxBtnColorPinkHardContent, ViewboxBtnColorPinkSoftContent, ViewboxBtnColorPinkHighlighterContent, ViewboxBtnColorPinkLaserContent),
+            (1, BorderPenColorRedHard, BorderPenColorRedSoft, BorderPenColorRedHighlighter, BorderPenColorRedLaser,
+                ViewboxBtnColorRedHardContent, ViewboxBtnColorRedSoftContent, ViewboxBtnColorRedHighlighterContent, ViewboxBtnColorRedLaserContent),
+            (8, BorderPenColorOrangeHard, BorderPenColorOrangeSoft, BorderPenColorOrangeHighlighter, BorderPenColorOrangeLaser,
+                ViewboxBtnColorOrangeHardContent, ViewboxBtnColorOrangeSoftContent, ViewboxBtnColorOrangeHighlighterContent, ViewboxBtnColorOrangeLaserContent),
+            (4, BorderPenColorYellowHard, BorderPenColorYellowSoft, BorderPenColorYellowHighlighter, BorderPenColorYellowLaser,
+                ViewboxBtnColorYellowHardContent, ViewboxBtnColorYellowSoftContent, ViewboxBtnColorYellowHighlighterContent, ViewboxBtnColorYellowLaserContent),
+            (11, BorderPenColorLightGreenHard, BorderPenColorLightGreenSoft, BorderPenColorLightGreenHighlighter, BorderPenColorLightGreenLaser,
+                ViewboxBtnColorLightGreenHardContent, ViewboxBtnColorLightGreenSoftContent, ViewboxBtnColorLightGreenHighlighterContent, ViewboxBtnColorLightGreenLaserContent),
+            (2, BorderPenColorGreenHard, BorderPenColorGreenSoft, BorderPenColorGreenHighlighter, BorderPenColorGreenLaser,
+                ViewboxBtnColorGreenHardContent, ViewboxBtnColorGreenSoftContent, ViewboxBtnColorGreenHighlighterContent, ViewboxBtnColorGreenLaserContent),
+            (3, BorderPenColorBlueHard, BorderPenColorBlueSoft, BorderPenColorBlueHighlighter, BorderPenColorBlueLaser,
+                ViewboxBtnColorBlueHardContent, ViewboxBtnColorBlueSoftContent, ViewboxBtnColorBlueHighlighterContent, ViewboxBtnColorBlueLaserContent),
+            (9, BorderPenColorDeepBlueHard, BorderPenColorDeepBlueSoft, BorderPenColorDeepBlueHighlighter, BorderPenColorDeepBlueLaser,
+                ViewboxBtnColorDeepBlueHardContent, ViewboxBtnColorDeepBlueSoftContent, ViewboxBtnColorDeepBlueHighlighterContent, ViewboxBtnColorDeepBlueLaserContent),
+            (10, BorderPenColorPurpleHard, BorderPenColorPurpleSoft, BorderPenColorPurpleHighlighter, BorderPenColorPurpleLaser,
+                ViewboxBtnColorPurpleHardContent, ViewboxBtnColorPurpleSoftContent, ViewboxBtnColorPurpleHighlighterContent, ViewboxBtnColorPurpleLaserContent),
         };
         foreach (var s in sets)
         {
@@ -957,10 +966,12 @@ public void ApplyFloatBarText(bool show)
             s.Hard.Background = brush;
             s.Soft.Background = brush;
             s.Hl.Background = brush;
+            s.Laser.Background = brush;
             bool blackCheck = IsLightColor(color);
             SetCheckSource(s.HardBox, blackCheck);
             SetCheckSource(s.SoftBox, blackCheck);
             SetCheckSource(s.HlBox, blackCheck);
+            SetCheckSource(s.LaserBox, blackCheck);
         }
         UpdateCustomColorCenters();
         UpdateInkColorCheckmarks(vm.InkTool.InkColor);
@@ -968,6 +979,7 @@ public void ApplyFloatBarText(bool show)
         BorderPenColorCustomHard.Background = _colorWheelBrush;
         BorderPenColorCustomSoft.Background = _colorWheelBrush;
         BorderPenColorCustomHighlighter.Background = _colorWheelBrush;
+        BorderPenColorCustomLaser.Background = _colorWheelBrush;
     }
 
     private static ImageBrush? _colorWheelBrush;
@@ -1042,10 +1054,12 @@ public void ApplyFloatBarText(bool show)
         BorderPenColorCustomCenterHard.Background = brush;
         BorderPenColorCustomCenterSoft.Background = brush;
         BorderPenColorCustomCenterHighlighter.Background = brush;
+        BorderPenColorCustomCenterLaser.Background = brush;
         bool blackCheck = IsLightColor(color);
         SetCheckSource(ViewboxBtnColorCustomHardContent, blackCheck);
         SetCheckSource(ViewboxBtnColorCustomSoftContent, blackCheck);
         SetCheckSource(ViewboxBtnColorCustomHighlighterContent, blackCheck);
+        SetCheckSource(ViewboxBtnColorCustomLaserContent, blackCheck);
     }
 
     // ────────── 颜色选择（色块用 MouseUp，三个页签共用同一色号）──────────
@@ -1077,33 +1091,33 @@ public void ApplyFloatBarText(bool show)
     /// <summary>选中色显示勾标（checked-*.png），其余隐藏；三个页签同刷，自定义色额外显示中心圆。</summary>
     private void UpdateInkColorCheckmarks(int inkColor)
     {
-        var sets = new (int Key, Viewbox Hard, Viewbox Soft, Viewbox Hl,
-            Border HardCenter, Border SoftCenter, Border HlCenter)[]
+        var sets = new (int Key, Viewbox Hard, Viewbox Soft, Viewbox Hl, Viewbox Laser,
+            Border HardCenter, Border SoftCenter, Border HlCenter, Border LaserCenter)[]
         {
-            (0, ViewboxBtnColorBlackHardContent, ViewboxBtnColorBlackSoftContent, ViewboxBtnColorBlackHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (5, ViewboxBtnColorWhiteHardContent, ViewboxBtnColorWhiteSoftContent, ViewboxBtnColorWhiteHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (6, ViewboxBtnColorPinkHardContent, ViewboxBtnColorPinkSoftContent, ViewboxBtnColorPinkHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (1, ViewboxBtnColorRedHardContent, ViewboxBtnColorRedSoftContent, ViewboxBtnColorRedHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (8, ViewboxBtnColorOrangeHardContent, ViewboxBtnColorOrangeSoftContent, ViewboxBtnColorOrangeHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (4, ViewboxBtnColorYellowHardContent, ViewboxBtnColorYellowSoftContent, ViewboxBtnColorYellowHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (11, ViewboxBtnColorLightGreenHardContent, ViewboxBtnColorLightGreenSoftContent, ViewboxBtnColorLightGreenHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (2, ViewboxBtnColorGreenHardContent, ViewboxBtnColorGreenSoftContent, ViewboxBtnColorGreenHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (3, ViewboxBtnColorBlueHardContent, ViewboxBtnColorBlueSoftContent, ViewboxBtnColorBlueHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (9, ViewboxBtnColorDeepBlueHardContent, ViewboxBtnColorDeepBlueSoftContent, ViewboxBtnColorDeepBlueHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (10, ViewboxBtnColorPurpleHardContent, ViewboxBtnColorPurpleSoftContent, ViewboxBtnColorPurpleHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
-            (InkToolViewModel.CustomColorIndex, ViewboxBtnColorCustomHardContent, ViewboxBtnColorCustomSoftContent, ViewboxBtnColorCustomHighlighterContent,
-                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter),
+            (0, ViewboxBtnColorBlackHardContent, ViewboxBtnColorBlackSoftContent, ViewboxBtnColorBlackHighlighterContent, ViewboxBtnColorBlackLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (5, ViewboxBtnColorWhiteHardContent, ViewboxBtnColorWhiteSoftContent, ViewboxBtnColorWhiteHighlighterContent, ViewboxBtnColorWhiteLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (6, ViewboxBtnColorPinkHardContent, ViewboxBtnColorPinkSoftContent, ViewboxBtnColorPinkHighlighterContent, ViewboxBtnColorPinkLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (1, ViewboxBtnColorRedHardContent, ViewboxBtnColorRedSoftContent, ViewboxBtnColorRedHighlighterContent, ViewboxBtnColorRedLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (8, ViewboxBtnColorOrangeHardContent, ViewboxBtnColorOrangeSoftContent, ViewboxBtnColorOrangeHighlighterContent, ViewboxBtnColorOrangeLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (4, ViewboxBtnColorYellowHardContent, ViewboxBtnColorYellowSoftContent, ViewboxBtnColorYellowHighlighterContent, ViewboxBtnColorYellowLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (11, ViewboxBtnColorLightGreenHardContent, ViewboxBtnColorLightGreenSoftContent, ViewboxBtnColorLightGreenHighlighterContent, ViewboxBtnColorLightGreenLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (2, ViewboxBtnColorGreenHardContent, ViewboxBtnColorGreenSoftContent, ViewboxBtnColorGreenHighlighterContent, ViewboxBtnColorGreenLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (3, ViewboxBtnColorBlueHardContent, ViewboxBtnColorBlueSoftContent, ViewboxBtnColorBlueHighlighterContent, ViewboxBtnColorBlueLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (9, ViewboxBtnColorDeepBlueHardContent, ViewboxBtnColorDeepBlueSoftContent, ViewboxBtnColorDeepBlueHighlighterContent, ViewboxBtnColorDeepBlueLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (10, ViewboxBtnColorPurpleHardContent, ViewboxBtnColorPurpleSoftContent, ViewboxBtnColorPurpleHighlighterContent, ViewboxBtnColorPurpleLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
+            (InkToolViewModel.CustomColorIndex, ViewboxBtnColorCustomHardContent, ViewboxBtnColorCustomSoftContent, ViewboxBtnColorCustomHighlighterContent, ViewboxBtnColorCustomLaserContent,
+                BorderPenColorCustomCenterHard, BorderPenColorCustomCenterSoft, BorderPenColorCustomCenterHighlighter, BorderPenColorCustomCenterLaser),
         };
         foreach (var s in sets)
         {
@@ -1112,11 +1126,13 @@ public void ApplyFloatBarText(bool show)
             s.Hard.Visibility = vis;
             s.Soft.Visibility = vis;
             s.Hl.Visibility = vis;
+            s.Laser.Visibility = vis;
             if (s.Key == InkToolViewModel.CustomColorIndex)
             {
                 s.HardCenter.Visibility = vis;
                 s.SoftCenter.Visibility = vis;
                 s.HlCenter.Visibility = vis;
+                s.LaserCenter.Visibility = vis;
             }
         }
     }
@@ -1163,6 +1179,7 @@ public void ApplyFloatBarText(bool show)
             case 0: InkWidthSliderHard.Value = width; break;
             case 1: InkWidthSliderSoft.Value = width; break;
             case 2: InkHighlighterWidthSlider.Value = width; break;
+            case 3: InkWidthSliderLaser.Value = width; break;
         }
     }
 
@@ -1175,13 +1192,15 @@ public void ApplyFloatBarText(bool show)
         {
             0 => new[] { WidthDot3Hard, WidthDot7Hard, WidthDot10Hard, WidthDot15Hard, WidthDot25Hard },
             1 => new[] { WidthDot3Soft, WidthDot7Soft, WidthDot10Soft, WidthDot15Soft, WidthDot25Soft },
-            _ => new[] { WidthDot3Highlighter, WidthDot7Highlighter, WidthDot10Highlighter, WidthDot15Highlighter, WidthDot25Highlighter }
+            2 => new[] { WidthDot3Highlighter, WidthDot7Highlighter, WidthDot10Highlighter, WidthDot15Highlighter, WidthDot25Highlighter },
+            _ => new[] { WidthDot3Laser, WidthDot7Laser, WidthDot10Laser, WidthDot15Laser, WidthDot25Laser }
         };
         double value = PivotInk.SelectedIndex switch
         {
             0 => InkWidthSliderHard.Value,
             1 => InkWidthSliderSoft.Value,
-            _ => InkHighlighterWidthSlider.Value
+            2 => InkHighlighterWidthSlider.Value,
+            _ => InkWidthSliderLaser.Value
         };
         var accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Vm?.Settings.AccentColor ?? "#005FB0"));
         for (int i = 0; i < dots.Length; i++)
@@ -1200,12 +1219,22 @@ public void ApplyFloatBarText(bool show)
         PreviewInkHard.Strokes.Clear();
         PreviewInkSoft.Strokes.Clear();
         PreviewInkHighlighter.Strokes.Clear();
+        PreviewInkLaser.Strokes.Clear();
         var canvas = PivotInk.SelectedIndex switch
         {
             0 => PreviewInkHard,
             1 => PreviewInkSoft,
-            _ => PreviewInkHighlighter
+            2 => PreviewInkHighlighter,
+            _ => PreviewInkLaser
         };
+        if (PivotInk.SelectedIndex == 3)
+        {
+            // 激光笔预览：先叠一条笔色阴影（加深 + 半透明 + 右下偏移），再画主笔迹
+            var sc = vm.InkTool.CurrentInkColor;
+            var shadowDa = da.Clone();
+            shadowDa.Color = Color.FromArgb(90, (byte)Math.Round(sc.R * 0.55), (byte)Math.Round(sc.G * 0.55), (byte)Math.Round(sc.B * 0.55));
+            UpdatePreviewCanvas(canvas, wave, shadowDa, 1.5, 2.5);
+        }
         UpdatePreviewCanvas(canvas, wave, da);
     }
 
@@ -1234,6 +1263,17 @@ public void ApplyFloatBarText(bool show)
     private static DrawingAttributes CreatePreviewAttributes(InkToolViewModel t)
     {
         var da = new DrawingAttributes { FitToCurve = true, IgnorePressure = true, StylusTip = StylusTip.Ellipse };
+        if (t.InkType == InkPenType.Laser)
+        {
+            // 激光笔：恒定宽度、圆头、粗细不除二（预览不缩放，宽度直接取滑块值）
+            da.Color = t.CurrentInkColor;
+            da.IsHighlighter = false;
+            da.StylusTip = StylusTip.Ellipse;
+            da.StylusTipTransform = Matrix.Identity;
+            da.Width = t.InkWidth;
+            da.Height = t.InkWidth;
+            return da;
+        }
         if (t.InkType == InkPenType.Highlighter)
         {
             var c = t.CurrentInkColor;
@@ -1274,7 +1314,7 @@ public void ApplyFloatBarText(bool show)
     }
 
     /// <summary>把波形点按画布实际尺寸缩放（四周留 18px 内边距，供粗笔尖完整显示）。</summary>
-    private static void UpdatePreviewCanvas(InkCanvas canvas, Point[] wave, DrawingAttributes da)
+    private static void UpdatePreviewCanvas(InkCanvas canvas, Point[] wave, DrawingAttributes da, double offsetX = 0, double offsetY = 0)
     {
         double w = canvas.ActualWidth > 1 ? canvas.ActualWidth : 280;
         double h = canvas.ActualHeight > 1 ? canvas.ActualHeight : 88;
@@ -1284,7 +1324,7 @@ public void ApplyFloatBarText(bool show)
         double sy = (h - yPad * 2) / 60.0;
         var points = new StylusPointCollection();
         foreach (var p in wave)
-            points.Add(new StylusPoint(xPad + (p.X - 10) * sx, yPad + p.Y * sy));
+            points.Add(new StylusPoint(xPad + (p.X - 10) * sx + offsetX, yPad + p.Y * sy + offsetY));
         canvas.Strokes.Add(new Stroke(points, da));
     }
 
@@ -1355,6 +1395,7 @@ public void ApplyFloatBarText(bool show)
         ToggleSwitchMultiFingerHard.IsOn = on;
         ToggleSwitchMultiFingerSoft.IsOn = on;
         ToggleSwitchMultiFingerHighlighter.IsOn = on;
+        ToggleSwitchMultiFingerLaser.IsOn = on;
         _syncingInkToggles = false;
         SaveInkOptions();
     }

@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Ink;
 using System.Windows.Input;
 using System.Windows.Media;
+using InkCanvasForPDF.Services;
 
 namespace InkCanvasForPDF.Board.Helpers
 {
@@ -158,6 +159,16 @@ namespace InkCanvasForPDF.Board.Helpers
             NotifyUndoRedoState();
         }
 
+        /// <summary>激光笔迹抬手入栈：初始 StrokeHasBeenCleared=false（显示中）→ 撤销移除可见激光/重做重新显示。</summary>
+        public void CommitLaserStrokeHistory(LaserStrokeSnapshot snapshot, StrokeCollection? targetStrokes = null)
+        {
+            if (snapshot == null) return;
+            TrimRedo();
+            _currentStrokeHistory.Add(new TimeMachineHistory(snapshot, targetStrokes));
+            _currentIndex = _currentStrokeHistory.Count - 1;
+            NotifyUndoRedoState();
+        }
+
         /// <summary>删除选中（笔画+图片合并一条 Clear，初始 StrokeHasBeenCleared=true）：CurrentStroke=被删笔画、ImageElements=被删图片。</summary>
         public void CommitSelectionDeleteHistory(StrokeCollection removedStrokes, IEnumerable<UIElement> removedImages, StrokeCollection? targetStrokes = null)
         {
@@ -231,6 +242,8 @@ namespace InkCanvasForPDF.Board.Helpers
                         && (item.ReplacedStroke == null || item.ReplacedStroke.Count == 0);
                 case TimeMachineHistoryType.ImageInsert:
                     return true;
+                case TimeMachineHistoryType.Laser:
+                    return false;
                 default:
                     return false;
             }
@@ -307,6 +320,17 @@ namespace InkCanvasForPDF.Board.Helpers
         //这里说一下 Tuple 的 Value1 是初始值 ; Value 2 是改变值
         public Dictionary<Stroke, Tuple<StylusPointCollection, StylusPointCollection>> StylusPointDictionary;
         public Dictionary<Stroke, Tuple<DrawingAttributes, DrawingAttributes>> DrawingAttributes;
+        /// <summary>激光笔迹快照（CommitType=Laser 使用；无干墨、不进持久化）。</summary>
+        public LaserStrokeSnapshot? Laser;
+        // Laser（激光笔迹）：无干墨，仅快照 + 可选目标笔画集合
+        public TimeMachineHistory(LaserStrokeSnapshot snapshot, StrokeCollection? targetStrokes)
+        {
+            CommitType = TimeMachineHistoryType.Laser;
+            StrokeHasBeenCleared = false;
+            CurrentStroke = new StrokeCollection();
+            Laser = snapshot;
+            TargetStrokes = targetStrokes;
+        }
         // UserInput
         public TimeMachineHistory(StrokeCollection currentStroke, TimeMachineHistoryType commitType, bool strokeHasBeenCleared)
         {
@@ -364,6 +388,7 @@ namespace InkCanvasForPDF.Board.Helpers
         Clear,
         Manipulation,
         DrawingAttributes,
-        ImageInsert
+        ImageInsert,
+        Laser
     }
 }

@@ -802,6 +802,8 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         Settings.PenWidth = Math.Clamp(Settings.DefaultPdfPenWidth, 1, 30);
         Settings.HighlighterColor = InkToolViewModel.NormalizeLegacyHighlighterColor(Settings.DefaultPdfHighlighterColor);
         Settings.HighlighterWidth = Math.Clamp(Settings.DefaultPdfHighlighterWidth, 1, 30);
+        Settings.LaserColor = 1;
+        Settings.LaserWidth = 5;
         Settings.InkAlpha = Math.Clamp(Settings.DefaultPdfHighlighterAlpha, 20, 240);
         Settings.IsMultiFingerInkEnabled = Settings.DefaultPdfMultiFinger;
         Settings.EraserSizeSetting = Math.Clamp(Settings.DefaultPdfEraserSize, 1, 30);
@@ -817,7 +819,7 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
 
         if (viewState.TryGetValue("pdf_ink_type", out var s1)
             && int.TryParse(s1, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v1))
-            Settings.InkType = Math.Clamp(v1, 0, 2);
+            Settings.InkType = Math.Clamp(v1, 0, 3);
         if (viewState.TryGetValue("pdf_pen_color", out var s2)
             && int.TryParse(s2, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v2))
             Settings.PenColor = v2;
@@ -830,6 +832,12 @@ public sealed class MainViewModel : ViewModelBase, IDisposable
         if (viewState.TryGetValue("pdf_hl_width", out var s5)
             && double.TryParse(s5, NumberStyles.Float, CultureInfo.InvariantCulture, out var v5))
             Settings.HighlighterWidth = v5;
+        if (viewState.TryGetValue("pdf_laser_color", out var s11)
+            && int.TryParse(s11, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v11))
+            Settings.LaserColor = v11;
+        if (viewState.TryGetValue("pdf_laser_width", out var s12)
+            && double.TryParse(s12, NumberStyles.Float, CultureInfo.InvariantCulture, out var v12))
+            Settings.LaserWidth = v12;
         if (viewState.TryGetValue("pdf_ink_alpha", out var s6)
             && int.TryParse(s6, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v6))
             Settings.InkAlpha = v6;

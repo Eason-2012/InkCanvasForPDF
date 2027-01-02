@@ -60,31 +60,31 @@ namespace InkCanvasForPDF.Board
         {
             if (BoardBorderPenColorBlackHard == null)
                 return;
-            var sets = new (int Key, Border Hard, Border Soft, Border Hl,
-                Viewbox HardBox, Viewbox SoftBox, Viewbox HlBox)[]
+            var sets = new (int Key, Border Hard, Border Soft, Border Hl, Border Laser,
+                Viewbox HardBox, Viewbox SoftBox, Viewbox HlBox, Viewbox LaserBox)[]
             {
-                (0, BoardBorderPenColorBlackHard, BoardBorderPenColorBlackSoft, BoardBorderPenColorBlackHighlighter,
-                    BoardViewboxBtnColorBlackHardContent, BoardViewboxBtnColorBlackSoftContent, BoardViewboxBtnColorBlackHighlighterContent),
-                (5, BoardBorderPenColorWhiteHard, BoardBorderPenColorWhiteSoft, BoardBorderPenColorWhiteHighlighter,
-                    BoardViewboxBtnColorWhiteHardContent, BoardViewboxBtnColorWhiteSoftContent, BoardViewboxBtnColorWhiteHighlighterContent),
-                (6, BoardBorderPenColorPinkHard, BoardBorderPenColorPinkSoft, BoardBorderPenColorPinkHighlighter,
-                    BoardViewboxBtnColorPinkHardContent, BoardViewboxBtnColorPinkSoftContent, BoardViewboxBtnColorPinkHighlighterContent),
-                (1, BoardBorderPenColorRedHard, BoardBorderPenColorRedSoft, BoardBorderPenColorRedHighlighter,
-                    BoardViewboxBtnColorRedHardContent, BoardViewboxBtnColorRedSoftContent, BoardViewboxBtnColorRedHighlighterContent),
-                (8, BoardBorderPenColorOrangeHard, BoardBorderPenColorOrangeSoft, BoardBorderPenColorOrangeHighlighter,
-                    BoardViewboxBtnColorOrangeHardContent, BoardViewboxBtnColorOrangeSoftContent, BoardViewboxBtnColorOrangeHighlighterContent),
-                (4, BoardBorderPenColorYellowHard, BoardBorderPenColorYellowSoft, BoardBorderPenColorYellowHighlighter,
-                    BoardViewboxBtnColorYellowHardContent, BoardViewboxBtnColorYellowSoftContent, BoardViewboxBtnColorYellowHighlighterContent),
-                (11, BoardBorderPenColorLightGreenHard, BoardBorderPenColorLightGreenSoft, BoardBorderPenColorLightGreenHighlighter,
-                    BoardViewboxBtnColorLightGreenHardContent, BoardViewboxBtnColorLightGreenSoftContent, BoardViewboxBtnColorLightGreenHighlighterContent),
-                (2, BoardBorderPenColorGreenHard, BoardBorderPenColorGreenSoft, BoardBorderPenColorGreenHighlighter,
-                    BoardViewboxBtnColorGreenHardContent, BoardViewboxBtnColorGreenSoftContent, BoardViewboxBtnColorGreenHighlighterContent),
-                (3, BoardBorderPenColorBlueHard, BoardBorderPenColorBlueSoft, BoardBorderPenColorBlueHighlighter,
-                    BoardViewboxBtnColorBlueHardContent, BoardViewboxBtnColorBlueSoftContent, BoardViewboxBtnColorBlueHighlighterContent),
-                (9, BoardBorderPenColorDeepBlueHard, BoardBorderPenColorDeepBlueSoft, BoardBorderPenColorDeepBlueHighlighter,
-                    BoardViewboxBtnColorDeepBlueHardContent, BoardViewboxBtnColorDeepBlueSoftContent, BoardViewboxBtnColorDeepBlueHighlighterContent),
-                (10, BoardBorderPenColorPurpleHard, BoardBorderPenColorPurpleSoft, BoardBorderPenColorPurpleHighlighter,
-                    BoardViewboxBtnColorPurpleHardContent, BoardViewboxBtnColorPurpleSoftContent, BoardViewboxBtnColorPurpleHighlighterContent),
+                (0, BoardBorderPenColorBlackHard, BoardBorderPenColorBlackSoft, BoardBorderPenColorBlackHighlighter, BoardBorderPenColorBlackLaser,
+                    BoardViewboxBtnColorBlackHardContent, BoardViewboxBtnColorBlackSoftContent, BoardViewboxBtnColorBlackHighlighterContent, BoardViewboxBtnColorBlackLaserContent),
+                (5, BoardBorderPenColorWhiteHard, BoardBorderPenColorWhiteSoft, BoardBorderPenColorWhiteHighlighter, BoardBorderPenColorWhiteLaser,
+                    BoardViewboxBtnColorWhiteHardContent, BoardViewboxBtnColorWhiteSoftContent, BoardViewboxBtnColorWhiteHighlighterContent, BoardViewboxBtnColorWhiteLaserContent),
+                (6, BoardBorderPenColorPinkHard, BoardBorderPenColorPinkSoft, BoardBorderPenColorPinkHighlighter, BoardBorderPenColorPinkLaser,
+                    BoardViewboxBtnColorPinkHardContent, BoardViewboxBtnColorPinkSoftContent, BoardViewboxBtnColorPinkHighlighterContent, BoardViewboxBtnColorPinkLaserContent),
+                (1, BoardBorderPenColorRedHard, BoardBorderPenColorRedSoft, BoardBorderPenColorRedHighlighter, BoardBorderPenColorRedLaser,
+                    BoardViewboxBtnColorRedHardContent, BoardViewboxBtnColorRedSoftContent, BoardViewboxBtnColorRedHighlighterContent, BoardViewboxBtnColorRedLaserContent),
+                (8, BoardBorderPenColorOrangeHard, BoardBorderPenColorOrangeSoft, BoardBorderPenColorOrangeHighlighter, BoardBorderPenColorOrangeLaser,
+                    BoardViewboxBtnColorOrangeHardContent, BoardViewboxBtnColorOrangeSoftContent, BoardViewboxBtnColorOrangeHighlighterContent, BoardViewboxBtnColorOrangeLaserContent),
+                (4, BoardBorderPenColorYellowHard, BoardBorderPenColorYellowSoft, BoardBorderPenColorYellowHighlighter, BoardBorderPenColorYellowLaser,
+                    BoardViewboxBtnColorYellowHardContent, BoardViewboxBtnColorYellowSoftContent, BoardViewboxBtnColorYellowHighlighterContent, BoardViewboxBtnColorYellowLaserContent),
+                (11, BoardBorderPenColorLightGreenHard, BoardBorderPenColorLightGreenSoft, BoardBorderPenColorLightGreenHighlighter, BoardBorderPenColorLightGreenLaser,
+                    BoardViewboxBtnColorLightGreenHardContent, BoardViewboxBtnColorLightGreenSoftContent, BoardViewboxBtnColorLightGreenHighlighterContent, BoardViewboxBtnColorLightGreenLaserContent),
+                (2, BoardBorderPenColorGreenHard, BoardBorderPenColorGreenSoft, BoardBorderPenColorGreenHighlighter, BoardBorderPenColorGreenLaser,
+                    BoardViewboxBtnColorGreenHardContent, BoardViewboxBtnColorGreenSoftContent, BoardViewboxBtnColorGreenHighlighterContent, BoardViewboxBtnColorGreenLaserContent),
+                (3, BoardBorderPenColorBlueHard, BoardBorderPenColorBlueSoft, BoardBorderPenColorBlueHighlighter, BoardBorderPenColorBlueLaser,
+                    BoardViewboxBtnColorBlueHardContent, BoardViewboxBtnColorBlueSoftContent, BoardViewboxBtnColorBlueHighlighterContent, BoardViewboxBtnColorBlueLaserContent),
+                (9, BoardBorderPenColorDeepBlueHard, BoardBorderPenColorDeepBlueSoft, BoardBorderPenColorDeepBlueHighlighter, BoardBorderPenColorDeepBlueLaser,
+                    BoardViewboxBtnColorDeepBlueHardContent, BoardViewboxBtnColorDeepBlueSoftContent, BoardViewboxBtnColorDeepBlueHighlighterContent, BoardViewboxBtnColorDeepBlueLaserContent),
+                (10, BoardBorderPenColorPurpleHard, BoardBorderPenColorPurpleSoft, BoardBorderPenColorPurpleHighlighter, BoardBorderPenColorPurpleLaser,
+                    BoardViewboxBtnColorPurpleHardContent, BoardViewboxBtnColorPurpleSoftContent, BoardViewboxBtnColorPurpleHighlighterContent, BoardViewboxBtnColorPurpleLaserContent),
             };
             foreach (var s in sets)
             {
@@ -94,16 +94,19 @@ namespace InkCanvasForPDF.Board
                 s.Hard.Background = brush;
                 s.Soft.Background = brush;
                 s.Hl.Background = brush;
+                s.Laser.Background = brush;
                 bool blackCheck = IsBoardLightColor(color);
                 SetBoardCheckSource(s.HardBox, blackCheck);
                 SetBoardCheckSource(s.SoftBox, blackCheck);
                 SetBoardCheckSource(s.HlBox, blackCheck);
+                SetBoardCheckSource(s.LaserBox, blackCheck);
             }
             UpdateBoardCustomColorCenters();
             _boardColorWheelBrush ??= CreateBoardColorWheelBrush(96);
             BoardBorderPenColorCustomHard.Background = _boardColorWheelBrush;
             BoardBorderPenColorCustomSoft.Background = _boardColorWheelBrush;
             BoardBorderPenColorCustomHighlighter.Background = _boardColorWheelBrush;
+            BoardBorderPenColorCustomLaser.Background = _boardColorWheelBrush;
             UpdateBoardInkColorCheckmarks(inkColor);
         }
 
@@ -128,10 +131,12 @@ namespace InkCanvasForPDF.Board
             BoardBorderPenColorCustomCenterHard.Background = brush;
             BoardBorderPenColorCustomCenterSoft.Background = brush;
             BoardBorderPenColorCustomCenterHighlighter.Background = brush;
+            BoardBorderPenColorCustomCenterLaser.Background = brush;
             bool blackCheck = IsBoardLightColor(color);
             SetBoardCheckSource(BoardViewboxBtnColorCustomHardContent, blackCheck);
             SetBoardCheckSource(BoardViewboxBtnColorCustomSoftContent, blackCheck);
             SetBoardCheckSource(BoardViewboxBtnColorCustomHighlighterContent, blackCheck);
+            SetBoardCheckSource(BoardViewboxBtnColorCustomLaserContent, blackCheck);
         }
 
         /// <summary>选中色显示勾标（checked-*.png），其余隐藏；三个页签同刷，自定义色额外显示中心圆。</summary>
@@ -139,33 +144,33 @@ namespace InkCanvasForPDF.Board
         {
             if (BoardViewboxBtnColorBlackHardContent == null)
                 return;
-            var sets = new (int Key, Viewbox Hard, Viewbox Soft, Viewbox Hl,
-                Border HardCenter, Border SoftCenter, Border HlCenter)[]
+            var sets = new (int Key, Viewbox Hard, Viewbox Soft, Viewbox Hl, Viewbox Laser,
+                Border HardCenter, Border SoftCenter, Border HlCenter, Border LaserCenter)[]
             {
-                (0, BoardViewboxBtnColorBlackHardContent, BoardViewboxBtnColorBlackSoftContent, BoardViewboxBtnColorBlackHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (5, BoardViewboxBtnColorWhiteHardContent, BoardViewboxBtnColorWhiteSoftContent, BoardViewboxBtnColorWhiteHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (6, BoardViewboxBtnColorPinkHardContent, BoardViewboxBtnColorPinkSoftContent, BoardViewboxBtnColorPinkHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (1, BoardViewboxBtnColorRedHardContent, BoardViewboxBtnColorRedSoftContent, BoardViewboxBtnColorRedHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (8, BoardViewboxBtnColorOrangeHardContent, BoardViewboxBtnColorOrangeSoftContent, BoardViewboxBtnColorOrangeHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (4, BoardViewboxBtnColorYellowHardContent, BoardViewboxBtnColorYellowSoftContent, BoardViewboxBtnColorYellowHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (11, BoardViewboxBtnColorLightGreenHardContent, BoardViewboxBtnColorLightGreenSoftContent, BoardViewboxBtnColorLightGreenHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (2, BoardViewboxBtnColorGreenHardContent, BoardViewboxBtnColorGreenSoftContent, BoardViewboxBtnColorGreenHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (3, BoardViewboxBtnColorBlueHardContent, BoardViewboxBtnColorBlueSoftContent, BoardViewboxBtnColorBlueHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (9, BoardViewboxBtnColorDeepBlueHardContent, BoardViewboxBtnColorDeepBlueSoftContent, BoardViewboxBtnColorDeepBlueHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (10, BoardViewboxBtnColorPurpleHardContent, BoardViewboxBtnColorPurpleSoftContent, BoardViewboxBtnColorPurpleHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
-                (BoardCustomColorIndex, BoardViewboxBtnColorCustomHardContent, BoardViewboxBtnColorCustomSoftContent, BoardViewboxBtnColorCustomHighlighterContent,
-                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter),
+                (0, BoardViewboxBtnColorBlackHardContent, BoardViewboxBtnColorBlackSoftContent, BoardViewboxBtnColorBlackHighlighterContent, BoardViewboxBtnColorBlackLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (5, BoardViewboxBtnColorWhiteHardContent, BoardViewboxBtnColorWhiteSoftContent, BoardViewboxBtnColorWhiteHighlighterContent, BoardViewboxBtnColorWhiteLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (6, BoardViewboxBtnColorPinkHardContent, BoardViewboxBtnColorPinkSoftContent, BoardViewboxBtnColorPinkHighlighterContent, BoardViewboxBtnColorPinkLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (1, BoardViewboxBtnColorRedHardContent, BoardViewboxBtnColorRedSoftContent, BoardViewboxBtnColorRedHighlighterContent, BoardViewboxBtnColorRedLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (8, BoardViewboxBtnColorOrangeHardContent, BoardViewboxBtnColorOrangeSoftContent, BoardViewboxBtnColorOrangeHighlighterContent, BoardViewboxBtnColorOrangeLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (4, BoardViewboxBtnColorYellowHardContent, BoardViewboxBtnColorYellowSoftContent, BoardViewboxBtnColorYellowHighlighterContent, BoardViewboxBtnColorYellowLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (11, BoardViewboxBtnColorLightGreenHardContent, BoardViewboxBtnColorLightGreenSoftContent, BoardViewboxBtnColorLightGreenHighlighterContent, BoardViewboxBtnColorLightGreenLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (2, BoardViewboxBtnColorGreenHardContent, BoardViewboxBtnColorGreenSoftContent, BoardViewboxBtnColorGreenHighlighterContent, BoardViewboxBtnColorGreenLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (3, BoardViewboxBtnColorBlueHardContent, BoardViewboxBtnColorBlueSoftContent, BoardViewboxBtnColorBlueHighlighterContent, BoardViewboxBtnColorBlueLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (9, BoardViewboxBtnColorDeepBlueHardContent, BoardViewboxBtnColorDeepBlueSoftContent, BoardViewboxBtnColorDeepBlueHighlighterContent, BoardViewboxBtnColorDeepBlueLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (10, BoardViewboxBtnColorPurpleHardContent, BoardViewboxBtnColorPurpleSoftContent, BoardViewboxBtnColorPurpleHighlighterContent, BoardViewboxBtnColorPurpleLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
+                (BoardCustomColorIndex, BoardViewboxBtnColorCustomHardContent, BoardViewboxBtnColorCustomSoftContent, BoardViewboxBtnColorCustomHighlighterContent, BoardViewboxBtnColorCustomLaserContent,
+                    BoardBorderPenColorCustomCenterHard, BoardBorderPenColorCustomCenterSoft, BoardBorderPenColorCustomCenterHighlighter, BoardBorderPenColorCustomCenterLaser),
             };
             foreach (var s in sets)
             {
@@ -174,11 +179,13 @@ namespace InkCanvasForPDF.Board
                 s.Hard.Visibility = vis;
                 s.Soft.Visibility = vis;
                 s.Hl.Visibility = vis;
+                s.Laser.Visibility = vis;
                 if (s.Key == BoardCustomColorIndex)
                 {
                     s.HardCenter.Visibility = vis;
                     s.SoftCenter.Visibility = vis;
                     s.HlCenter.Visibility = vis;
+                    s.LaserCenter.Visibility = vis;
                 }
             }
         }
@@ -322,19 +329,29 @@ namespace InkCanvasForPDF.Board
         /// <summary>按当前活动页签重绘预览笔迹（颜色/粗细/荧光笔不透明度跟随画板当前值）。</summary>
         private void RefreshBoardInkPreview()
         {
-            if (BoardPreviewInkHard == null || BoardPreviewInkSoft == null || BoardPreviewInkHighlighter == null)
+            if (BoardPreviewInkHard == null || BoardPreviewInkSoft == null || BoardPreviewInkHighlighter == null || BoardPreviewInkLaser == null)
                 return;
             var wave = BuildBoardWavePoints();
             var da = CreateBoardPreviewAttributes();
             BoardPreviewInkHard.Strokes.Clear();
             BoardPreviewInkSoft.Strokes.Clear();
             BoardPreviewInkHighlighter.Strokes.Clear();
+            BoardPreviewInkLaser.Strokes.Clear();
             var canvas = BoardPivotInk.SelectedIndex switch
             {
                 0 => BoardPreviewInkHard,
                 1 => BoardPreviewInkSoft,
-                _ => BoardPreviewInkHighlighter
+                2 => BoardPreviewInkHighlighter,
+                _ => BoardPreviewInkLaser
             };
+            if (BoardPivotInk.SelectedIndex == 3)
+            {
+                // 激光笔预览：先叠一条笔色阴影（加深 + 半透明 + 右下偏移），再画主笔迹
+                var sc = BoardCurrentInkColor;
+                var shadowDa = da.Clone();
+                shadowDa.Color = Color.FromArgb(90, (byte)Math.Round(sc.R * 0.55), (byte)Math.Round(sc.G * 0.55), (byte)Math.Round(sc.B * 0.55));
+                UpdateBoardPreviewCanvas(canvas, wave, shadowDa, 1.5, 2.5);
+            }
             UpdateBoardPreviewCanvas(canvas, wave, da);
         }
 
@@ -364,6 +381,17 @@ namespace InkCanvasForPDF.Board
         {
             var da = new DrawingAttributes { FitToCurve = true, IgnorePressure = true, StylusTip = StylusTip.Ellipse };
             var color = BoardCurrentInkColor;
+            if (boardInkType == 3)
+            {
+                // 激光笔：恒定宽度、圆头、粗细不除二（实际屏幕宽度 = 滑块值 = InkWidth×2）
+                da.Color = color;
+                da.IsHighlighter = false;
+                da.StylusTip = StylusTip.Ellipse;
+                da.StylusTipTransform = Matrix.Identity;
+                da.Width = Settings.Canvas.InkWidth * 2;
+                da.Height = Settings.Canvas.InkWidth * 2;
+                return da;
+            }
             if (boardInkType == 2)
             {
                 da.Color = Color.FromArgb((byte)Math.Clamp(Settings.Canvas.InkAlpha, 20, 240), color.R, color.G, color.B);
@@ -403,7 +431,7 @@ namespace InkCanvasForPDF.Board
         }
 
         /// <summary>把波形点按画布实际尺寸缩放（四周留 18px 内边距，供粗笔尖完整显示）。</summary>
-        private static void UpdateBoardPreviewCanvas(InkCanvas canvas, Point[] wave, DrawingAttributes da)
+        private static void UpdateBoardPreviewCanvas(InkCanvas canvas, Point[] wave, DrawingAttributes da, double offsetX = 0, double offsetY = 0)
         {
             double w = canvas.ActualWidth > 1 ? canvas.ActualWidth : 280;
             double h = canvas.ActualHeight > 1 ? canvas.ActualHeight : 88;
@@ -413,7 +441,7 @@ namespace InkCanvasForPDF.Board
             double sy = (h - yPad * 2) / 60.0;
             var points = new StylusPointCollection();
             foreach (var p in wave)
-                points.Add(new StylusPoint(xPad + (p.X - 10) * sx, yPad + p.Y * sy));
+                points.Add(new StylusPoint(xPad + (p.X - 10) * sx + offsetX, yPad + p.Y * sy + offsetY));
             canvas.Strokes.Add(new Stroke(points, da));
         }
 
@@ -429,6 +457,7 @@ namespace InkCanvasForPDF.Board
                 case 0: BoardInkWidthSlider.Value = width; break;
                 case 1: BoardInkWidthSliderSoft.Value = width; break;
                 case 2: BoardInkHighlighterWidthSlider.Value = width; break;
+                case 3: BoardInkWidthSliderLaser.Value = width; break;
             }
         }
 
@@ -441,13 +470,15 @@ namespace InkCanvasForPDF.Board
             {
                 0 => new[] { BoardWidthDot3Hard, BoardWidthDot7Hard, BoardWidthDot10Hard, BoardWidthDot15Hard, BoardWidthDot25Hard },
                 1 => new[] { BoardWidthDot3Soft, BoardWidthDot7Soft, BoardWidthDot10Soft, BoardWidthDot15Soft, BoardWidthDot25Soft },
-                _ => new[] { BoardWidthDot3Highlighter, BoardWidthDot7Highlighter, BoardWidthDot10Highlighter, BoardWidthDot15Highlighter, BoardWidthDot25Highlighter }
+                2 => new[] { BoardWidthDot3Highlighter, BoardWidthDot7Highlighter, BoardWidthDot10Highlighter, BoardWidthDot15Highlighter, BoardWidthDot25Highlighter },
+                _ => new[] { BoardWidthDot3Laser, BoardWidthDot7Laser, BoardWidthDot10Laser, BoardWidthDot15Laser, BoardWidthDot25Laser }
             };
             double value = BoardPivotInk.SelectedIndex switch
             {
                 0 => BoardInkWidthSlider.Value,
                 1 => BoardInkWidthSliderSoft.Value,
-                _ => BoardInkHighlighterWidthSlider.Value
+                2 => BoardInkHighlighterWidthSlider.Value,
+                _ => BoardInkWidthSliderLaser.Value
             };
             var accent = new SolidColorBrush((Color)ColorConverter.ConvertFromString(Vm?.Settings.AccentColor ?? "#005FB0"));
             for (int i = 0; i < dots.Length; i++)

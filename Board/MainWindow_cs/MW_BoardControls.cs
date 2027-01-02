@@ -111,6 +111,7 @@ namespace InkCanvasForPDF.Board
             _currentCommitType = CommitReason.ClearingCanvas;
             if (isErasedByCode) _currentCommitType = CommitReason.CodeInput;
             inkCanvas.Controller.AbortStroke();   // 时间笔锋叠加层随清屏/翻页/退出一并清空（单一咽喉）
+            inkCanvas.Controller.ClearLaserStrokes();   // 激光笔迹无干墨，随清屏/翻页/退出一并清除
             inkCanvas.Strokes.Clear();
             _currentCommitType = CommitReason.UserInput;
         }
@@ -125,6 +126,7 @@ namespace InkCanvasForPDF.Board
                     timeMachine.ImportTimeMachineHistory(TimeMachineHistories[0]);
                     foreach (var item in TimeMachineHistories[0])
                     {
+                        if (item.CommitType == TimeMachineHistoryType.Laser) continue;   // 激光笔迹不随换页重现（历史条目仍保留）
                         ApplyHistoryToCanvas(item);
                     }
                 }
@@ -133,6 +135,7 @@ namespace InkCanvasForPDF.Board
                     timeMachine.ImportTimeMachineHistory(TimeMachineHistories[CurrentWhiteboardIndex]);
                     foreach (var item in TimeMachineHistories[CurrentWhiteboardIndex])
                     {
+                        if (item.CommitType == TimeMachineHistoryType.Laser) continue;   // 激光笔迹不随换页重现（历史条目仍保留）
                         ApplyHistoryToCanvas(item);
                     }
                 }

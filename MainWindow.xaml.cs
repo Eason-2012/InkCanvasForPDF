@@ -97,6 +97,7 @@ public partial class MainWindow : Window
     private readonly Dictionary<int, InkCanvas> _palmNativeEraseDevices = new();              // 原生 EraseByPoint 手掌擦除：设备 → 画布
     private readonly Dictionary<InkCanvas, PauseInkToShapeTracker> _pauseTrackers = new();   // 停顿强制识别追踪器（每页画布一个；Unloaded 时释放）
     private readonly Dictionary<PageInkCanvas, Action<Stroke, int>> _selfDrawHandlers = new();   // 时间笔锋自绘笔画提交处理程序（Unloaded 时退订）
+    private readonly Dictionary<PageInkCanvas, Action<LaserStrokeSnapshot, int>> _laserHandlers = new();   // 激光笔抬手入撤销栈处理程序（Unloaded 时退订）
     // 多指书写全自绘：这些页画布的 EditingMode 被临时摘绑并置 None（原生命中管线关闭），
     // 关掉多指书写时按保存的原绑定接回。
     private readonly Dictionary<InkCanvas, BindingBase> _selfDrawBindings = new();
@@ -340,6 +341,27 @@ public partial class MainWindow : Window
                             ? currentStroke.Value.Item1
                             : currentStroke.Value.Item2;
                     }
+                }
+                else if (item.CommitType == TimeMachineHistoryType.Laser)
+                {
+                    // 激光笔迹：撤销=移除仍可见的激光层（已淡出无操作），重做=重新显示并重新走 1s+1s 淡出
+                    if (item.Laser == null)
+                        return;
+                    PageInkCanvas? laserCanvas = null;
+                    foreach (var c in _pageInkCanvases)
+                    {
+                        if (c is PageInkCanvas pc && ReferenceEquals(pc.Strokes, strokes))
+                        {
+                            laserCanvas = pc;
+                            break;
+                        }
+                    }
+                    if (laserCanvas == null)
+                        return;   // 页未加载（虚拟化）：无可见激光，跳过
+                    if (item.StrokeHasBeenCleared)
+                        laserCanvas.Controller.RemoveLaserStroke(item.Laser.LaserId);
+                    else
+                        laserCanvas.Controller.ShowLaserStroke(item.Laser);
                 }
             }
             finally
@@ -1812,6 +1834,12 @@ public partial class MainWindow : Window
             _currentCommitType = prev;
         }
         _viewModel.InkTool.TimeMachine.CommitStrokeEraseHistory(removed, targetStrokes: page.Strokes);
+        // 清空墨迹同步清掉该页可见激光层（激光无干墨，不在 Strokes 里）
+        foreach (var c in _pageInkCanvases)
+        {
+            if (c is PageInkCanvas pc && ReferenceEquals(pc.DataContext, page))
+                pc.Controller.ClearLaserStrokes();
+        }
         return true;
     }
 
@@ -1862,6 +1890,13 @@ public partial class MainWindow : Window
             Action<Stroke, int> selfDrawHandler = (stroke, deviceId) => CommitSelfDrawnStroke(pageCanvas, stroke, deviceId);
             _selfDrawHandlers[pageCanvas] = selfDrawHandler;
             pageCanvas.Controller.StrokeReady += selfDrawHandler;
+            // 激光笔抬手入撤销栈（页面画布可能被虚拟化重建，先退后挂防重复订阅）
+            if (_laserHandlers.Remove(pageCanvas, out var oldLaserHandler))
+                pageCanvas.Controller.LaserStrokeReady -= oldLaserHandler;
+            Action<LaserStrokeSnapshot, int> laserHandler = (snapshot, _) =>
+                _viewModel.InkTool.TimeMachine.CommitLaserStrokeHistory(snapshot, pageCanvas.Strokes);
+            _laserHandlers[pageCanvas] = laserHandler;
+            pageCanvas.Controller.LaserStrokeReady += laserHandler;
             // 只同步本画布（同样避免每页加载遍历全部画布）
             ComputeInkArming(out bool armed, out bool shield, out bool ignorePressure);
             ApplyInkArmingTo(pageCanvas, armed, shield, ignorePressure);
@@ -2057,6 +2092,8 @@ public partial class MainWindow : Window
         // 自绘笔画提交处理程序退订（控制器随画布重建时防旧页处理器残留）
         if (_selfDrawHandlers.Remove(pageCanvas, out var selfDrawHandler))
             pageCanvas.Controller.StrokeReady -= selfDrawHandler;
+        if (_laserHandlers.Remove(pageCanvas, out var laserHandler))
+            pageCanvas.Controller.LaserStrokeReady -= laserHandler;
         _selfDrawBindings.Remove(pageCanvas);   // 多指书写摘下的原绑定随画布释放，防字典持有已卸载页
         pageCanvas.Controller.DetachOverlay();   // 先释放渲染线程 VisualTarget/视觉层，再移除 Overlay
         if (pageCanvas.Controller.Overlay.Parent is Panel host)
@@ -2115,12 +2152,15 @@ public partial class MainWindow : Window
     {
         // 形状手绘模式下必须解除武装：形状模式 ActiveTool 仍是 Pen，插件会在笔线程继续采集并绘制湿墨叠加层，
         // 表现为"绘制几何时墨迹线与图形同时出现"，抬笔/下次输入才随 AbortStroke 清空（"墨迹线消失"）。
-        armed = _viewModel.InkTool.InkStyle == 3
+        bool isLaser = _viewModel.InkTool.InkType == InkPenType.Laser;
+        armed = !isLaser
+                && _viewModel.InkTool.InkStyle == 3
                 && _viewModel.InkTool.ActiveTool == InkToolMode.Pen
                 && !_viewModel.InkTool.DrawingAttributes.IsHighlighter
                 && _viewModel.InkTool.ShapeDrawMode == 0;
         // 屏蔽模式（0/1 笔锋 + 硬笔）：屏蔽默认湿墨、叠加层等宽自绘（与时间笔锋互斥，依 InkStyle 分流）
-        shield = _viewModel.InkTool.InkStyle is 0 or 1
+        shield = !isLaser
+                 && _viewModel.InkTool.InkStyle is 0 or 1
                  && !_viewModel.InkTool.PressureEnabled
                  && _viewModel.InkTool.ActiveTool == InkToolMode.Pen
                  && !_viewModel.InkTool.DrawingAttributes.IsHighlighter
@@ -2128,7 +2168,8 @@ public partial class MainWindow : Window
         // 等宽：默认（开关关）荧光笔忽略硬件压力，开关开时荧光笔与软笔同权吃压；关闭笔锋(2)+硬笔同样走 WPF 渲染层开关（不再抬笔归一）
         ignorePressure = (_viewModel.InkTool.DrawingAttributes.IsHighlighter
                           && !_viewModel.Settings.HighlighterPressureEnabled)
-                         || (_viewModel.InkTool.InkStyle == 2 && !_viewModel.InkTool.PressureEnabled);
+                         || (_viewModel.InkTool.InkStyle == 2 && !_viewModel.InkTool.PressureEnabled)
+                         || isLaser;
         _viewModel.InkTool.DrawingAttributes.IgnorePressure = ignorePressure;   // 放循环前：ApplyCurrentColor 以 Clone 重建，克隆链继承
     }
 
@@ -2144,6 +2185,10 @@ public partial class MainWindow : Window
         pageCanvas.Controller.ShortInkLengthPx = _viewModel.Settings.ShortInkLengthPx;
         pageCanvas.Controller.SetCollectArmed(armed);
         pageCanvas.Controller.SetShieldArmed(shield);
+        bool laser = _viewModel.InkTool.InkType == InkPenType.Laser
+                     && _viewModel.InkTool.ActiveTool == InkToolMode.Pen
+                     && _viewModel.InkTool.ShapeDrawMode == 0;
+        pageCanvas.Controller.SetLaserArmed(laser);
         // 多指书写全自绘：画笔模式下关闭原生命中管线，全部设备由叠加层自绘并自提交。
         // 必须带工具门：橡皮/选择/形状下不能自绘，否则会边擦边写。
         bool multiFinger = IsMultiFingerSelfDraw;
@@ -2252,7 +2297,7 @@ public partial class MainWindow : Window
             double diameter = palmErasing && _palmEraseScreenSize > 0 ? _palmEraseScreenSize : _viewModel.InkTool.EraserSize;
             w = h = diameter;
         }
-        else if (tool == InkToolMode.Pen && !_viewModel.InkTool.ShowPenCursor)
+        else if (tool == InkToolMode.Pen && _viewModel.InkTool.InkType != InkPenType.Laser && !_viewModel.InkTool.ShowPenCursor)
         {
             // 笔尖屏幕尺寸 = DA 宽高 × 整层 DisplayScale；光标与笔尖同形（荧光笔竖长方形 / 毛笔斜椭圆 / 普通圆点）
             var da = _viewModel.InkTool.DrawingAttributes;
@@ -2654,6 +2699,16 @@ public partial class MainWindow : Window
         if (sender is not InkCanvas canvas || !_viewModel.InkTool.IsInkMode)
             return;
         EndPalmEraseForDevice(e.TouchDevice.Id);   // 同设备号再次落下 = 上次抬指丢失，先清残留（防"边写边擦"）
+        bool laserMode = _viewModel.InkTool.InkType == InkPenType.Laser
+                         && _viewModel.InkTool.ActiveTool == InkToolMode.Pen
+                         && _viewModel.InkTool.ShapeDrawMode == 0;
+        if (laserMode)
+        {
+            // 激光模式：手掌不落墨、不擦除，只丢弃该设备可能已建立的激光会话
+            if (canvas is PageInkCanvas laserPalmCanvas)
+                laserPalmCanvas.Controller.AbortStroke(e.TouchDevice.Id);
+            return;
+        }
         bool selfDraw = IsMultiFingerSelfDraw;
         if (canvas.EditingMode != InkCanvasEditingMode.Ink && !selfDraw)
             return;                                   // 橡皮/选择/形状模式不介入
@@ -3157,6 +3212,8 @@ public partial class MainWindow : Window
             ["pdf_pen_width"] = s.PenWidth.ToString(CultureInfo.InvariantCulture),
             ["pdf_hl_color"] = s.HighlighterColor.ToString(CultureInfo.InvariantCulture),
             ["pdf_hl_width"] = s.HighlighterWidth.ToString(CultureInfo.InvariantCulture),
+            ["pdf_laser_color"] = s.LaserColor.ToString(CultureInfo.InvariantCulture),
+            ["pdf_laser_width"] = s.LaserWidth.ToString(CultureInfo.InvariantCulture),
             ["pdf_ink_alpha"] = s.InkAlpha.ToString(CultureInfo.InvariantCulture),
             ["pdf_pen_custom_color"] = s.CustomPenColor,
             ["pdf_multi_finger"] = s.IsMultiFingerInkEnabled ? "1" : "0",
@@ -3170,6 +3227,8 @@ public partial class MainWindow : Window
             ["board_pen_width"] = bs.Canvas.PenWidth.ToString(CultureInfo.InvariantCulture),
             ["board_hl_color"] = bs.Canvas.HighlighterColor.ToString(CultureInfo.InvariantCulture),
             ["board_hl_width"] = bs.Canvas.HighlighterWidth.ToString(CultureInfo.InvariantCulture),
+            ["board_laser_color"] = bs.Canvas.LaserColor.ToString(CultureInfo.InvariantCulture),
+            ["board_laser_width"] = bs.Canvas.LaserWidth.ToString(CultureInfo.InvariantCulture),
             ["board_ink_width"] = bs.Canvas.InkWidth.ToString(CultureInfo.InvariantCulture),
             ["board_ink_alpha"] = bs.Canvas.InkAlpha.ToString(CultureInfo.InvariantCulture),
             ["board_custom_color"] = bs.Canvas.CustomPenColor,

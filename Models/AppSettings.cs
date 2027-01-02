@@ -42,7 +42,7 @@ public class AppSettings
     [JsonPropertyName("pauseInkToShapeTolerancePx")]
     public int PauseInkToShapeTolerancePx { get; set; } = 5;
 
-    /// <summary>墨迹类型记忆：0=硬笔（关压感），1=软笔（开压感），2=荧光笔（上次启用的页签）。
+    /// <summary>墨迹类型记忆：0=硬笔（关压感），1=软笔（开压感），2=荧光笔，3=激光笔（上次启用的页签）。
     /// 不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
     [JsonIgnore]
     public int InkType { get; set; } = 0;
@@ -62,6 +62,14 @@ public class AppSettings
     /// <summary>荧光笔记忆粗细（1~30，默认 5）。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
     [JsonIgnore]
     public double HighlighterWidth { get; set; } = 5;
+
+    /// <summary>激光笔记忆色索引（0~11 固定色 / 12 自定义，默认 1=红）。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
+    [JsonIgnore]
+    public int LaserColor { get; set; } = 1;
+
+    /// <summary>激光笔记忆粗细（1~30，默认 5；屏幕宽度 = 滑块值，不除二）。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
+    [JsonIgnore]
+    public double LaserWidth { get; set; } = 5;
 
     /// <summary>橡皮粗细滑块值（1~30，实际擦除直径 = 15 + 3.5 × 值 → 18.5~120）。不入 Settings.json，随 view_state 按 PDF 存墨迹库。</summary>
     [JsonIgnore]

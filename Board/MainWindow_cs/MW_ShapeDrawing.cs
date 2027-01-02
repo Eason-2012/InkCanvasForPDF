@@ -143,6 +143,8 @@ namespace InkCanvasForPDF.Board
         private async void SelectShape(int mode, bool isLongPress)
         {
             await CheckIsDrawingShapesInMultiTouchMode();
+            if (boardInkType == 3)
+                BoardPivotInk.SelectedIndex = 0;   // 激光笔页签下选图形：自动切回硬笔页签（避免用激光 DA 画干墨图形）
             forceEraser = true;
             drawingShapeMode = mode;
             if (mode == 24 || mode == 25)

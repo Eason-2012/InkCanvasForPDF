@@ -15,7 +15,7 @@ namespace InkCanvasForPDF.Board
     {
         int inkColor = 1;
 
-        // 墨迹菜单当前页签（0=硬笔 1=软笔 2=荧光笔）；记忆值直接存 Settings.Canvas（LastPenKind/Pen*/Highlighter*，硬/软笔共用 Pen*）
+        // 墨迹菜单当前页签（0=硬笔 1=软笔 2=荧光笔 3=激光笔）；记忆值直接存 Settings.Canvas（LastPenKind/Pen*/Highlighter*/Laser*，硬/软笔共用 Pen*）
         int boardInkType = 0;
 
         /// <summary>滑块/不透明度回填重入守卫（程序化赋 Value 不写回设置）。</summary>
@@ -101,7 +101,18 @@ namespace InkCanvasForPDF.Board
         {
             if (drawingAttributes == null || !isLoaded) return;
             var color = BoardCurrentInkColor;
-            if (boardInkType == 2)
+            if (boardInkType == 3)
+            {
+                // 激光笔：恒定宽度、圆头圆角、无压感无笔锋；粗细不除二（实际屏幕宽度 = 滑块值 = InkWidth×2）
+                drawingAttributes.StylusTip = StylusTip.Ellipse;
+                drawingAttributes.StylusTipTransform = Matrix.Identity;
+                drawingAttributes.Color = color;
+                drawingAttributes.Height = Settings.Canvas.InkWidth * 2;
+                drawingAttributes.Width = Settings.Canvas.InkWidth * 2;
+                drawingAttributes.IsHighlighter = false;
+                drawingAttributes.IgnorePressure = true;
+            }
+            else if (boardInkType == 2)
             {
                 drawingAttributes.StylusTipTransform = Matrix.Identity;   // 荧光笔永不斜置（原地改 DA，必须显式复位）
                 drawingAttributes.Height = 30 + Settings.Canvas.InkWidth * 2;   // 对齐 ICA：实际宽 = 30 + 滑块值（滑块值 = InkWidth×2）
@@ -210,6 +221,7 @@ namespace InkCanvasForPDF.Board
                 case 0:
                 case 1: Settings.Canvas.PenColor = c; break;
                 case 2: Settings.Canvas.HighlighterColor = c; break;
+                case 3: Settings.Canvas.LaserColor = c; break;
             }
         }
 
@@ -221,6 +233,7 @@ namespace InkCanvasForPDF.Board
                 case 0:
                 case 1: Settings.Canvas.PenWidth = Settings.Canvas.InkWidth; break;
                 case 2: Settings.Canvas.HighlighterWidth = Settings.Canvas.InkWidth; break;
+                case 3: Settings.Canvas.LaserWidth = Settings.Canvas.InkWidth; break;
             }
         }
 
@@ -230,17 +243,29 @@ namespace InkCanvasForPDF.Board
         /// 压感随硬/软笔切换（荧光笔保持上次值，其本身豁免时间笔锋武装）。调用方随后 CheckColorTheme 刷新 UI。</summary>
         private void ApplyBoardInkType(int type)
         {
-            boardInkType = Math.Clamp(type, 0, 2);
+            int oldType = boardInkType;
+            boardInkType = Math.Clamp(type, 0, 3);
             switch (boardInkType)
             {
                 case 0:
                 case 1: Settings.Canvas.InkWidth = Math.Clamp(Settings.Canvas.PenWidth, 1, 15); break;
                 case 2: Settings.Canvas.InkWidth = Math.Clamp(Settings.Canvas.HighlighterWidth, 1, 15); break;
+                case 3: Settings.Canvas.InkWidth = Math.Clamp(Settings.Canvas.LaserWidth, 1, 15); break;
             }
             if (boardInkType == 2)
             {
                 int hc = NormalizeBoardLegacyColor(Settings.Canvas.HighlighterColor);
                 inkColor = hc < 0 || hc > BoardCustomColorIndex ? 4 : hc;
+            }
+            else if (boardInkType == 3)
+            {
+                int lc = NormalizeBoardLegacyColor(Settings.Canvas.LaserColor);
+                bool invisible = lc < 0 || lc > BoardCustomColorIndex
+                    || (Settings.Canvas.UsingWhiteboard && lc == 5)
+                    || (!Settings.Canvas.UsingWhiteboard && lc == 0);
+                inkColor = invisible
+                    ? (Settings.Canvas.UsingWhiteboard ? 1 : 5)
+                    : lc;
             }
             else
             {
@@ -254,6 +279,10 @@ namespace InkCanvasForPDF.Board
             }
             if (boardInkType == 0) _pressureEnabled = false;
             else if (boardInkType == 1) _pressureEnabled = true;
+            // 从激光笔切回普通笔：恢复原生收墨模式（激光模式下被强制为 None）
+            if (oldType == 3 && boardInkType != 3 && !forceEraser && drawingShapeMode == 0 && !isInMultiTouchMode
+                && inkCanvas.EditingMode == InkCanvasEditingMode.None)
+                inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
             RefreshTimePressureArmed();
         }
 
@@ -282,6 +311,7 @@ namespace InkCanvasForPDF.Board
             BoardInkWidthSlider.Value = sliderVal;
             BoardInkWidthSliderSoft.Value = sliderVal;
             BoardInkHighlighterWidthSlider.Value = sliderVal;
+            BoardInkWidthSliderLaser.Value = sliderVal;
             BoardInkAlphaSlider.Value = Math.Clamp(Settings.Canvas.InkAlpha, 20, 240);
             _syncingBoardInkControls = false;
             UpdateBoardWidthDots();

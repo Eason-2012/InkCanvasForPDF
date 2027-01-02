@@ -65,6 +65,7 @@ namespace InkCanvasForPDF.Board
             => !isInMultiTouchMode
                && drawingShapeMode == 0
                && boardInkType != 2   // 荧光笔不参与
+               && boardInkType != 3   // 激光笔不参与（无图形纠正）
                && (inkCanvas.EditingMode == InkCanvasEditingMode.Ink
                    || inkCanvas.EditingMode == InkCanvasEditingMode.None);   // 数位笔=Ink（内建管线），触摸=None（自绘管线）
 

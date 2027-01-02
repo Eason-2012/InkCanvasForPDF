@@ -67,6 +67,12 @@ namespace InkCanvasForPDF.Board
             // 手掌擦除开关门控（仅书写模式）：关闭时大接触不再自动切面积擦，多指各自停墨
             if (IsPalmTouchBoardWidth(boundWidth))
             {
+                if (boardInkType == 3)
+                {
+                    // 激光模式：手掌不落墨、不擦除，只丢弃该设备可能已建立的激光会话
+                    inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);
+                    return;
+                }
                 if (drawingShapeMode == 0 && forceEraser) return;
                 // 手掌不是书写设备：丢弃它可能已建立的时间笔锋会话，防止手掌既擦又写
                 inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);
@@ -173,6 +179,8 @@ namespace InkCanvasForPDF.Board
                 if (GetTouchDownPointsList(e.StylusDevice.Id) != InkCanvasEditingMode.None) return;
                 // 多触摸画笔模式：全部设备由叠加层负责自绘，禁止 ICA StrokeVisual 预览（湿墨双份、丢墨/等宽）
                 if (isInMultiTouchMode) return;
+                // 激光笔：只走叠加层，禁止 ICA StrokeVisual 预览（否则非主设备会出现干墨预览）
+                if (boardInkType == 3) return;
                 // 叠加层已在绘制该设备（时间笔锋 / 硬笔屏蔽 / 多触摸自绘）：跳过 StrokeVisual，避免双份湿墨
                 if (inkCanvas.Controller.HasSession(e.StylusDevice.Id)) return;
                 try
@@ -261,6 +269,12 @@ namespace InkCanvasForPDF.Board
             bool palmErase = IsPalmTouchBoardWidth(boundsWidth);
             if (palmErase)
             {
+                if (boardInkType == 3)
+                {
+                    // 激光模式：手掌不落墨、不擦除，只丢弃该设备可能已建立的激光会话
+                    inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);
+                    return;
+                }
                 isLastTouchEraser = true;
                 // 手掌不是书写设备：丢弃它可能已建立的时间笔锋会话，防止手掌湿墨被叠加层画出来
                 inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);
@@ -292,7 +306,8 @@ namespace InkCanvasForPDF.Board
                     : new EllipseStylusShape(5, 5);
                 if (forceEraser) return;
                 if (dec.Count >= 2) return;   // 双指手势：Preview 已切 None，不得恢复 Ink（否则第二指开始画墨）
-                inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
+                if (boardInkType != 3)        // 激光模式固定 None（叠加层自绘）
+                    inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
             }
         }
 
@@ -453,7 +468,11 @@ namespace InkCanvasForPDF.Board
             }
             // 手掌不计入双指手势集合（对齐 PDF）：否则手掌落屏会误触发停墨/丢弃在写笔画或模式覆盖
             if (IsPalmTouchBoard(e))
+            {
+                if (boardInkType == 3)
+                    inkCanvas.Controller.AbortStroke(e.TouchDevice.Id);   // 激光模式：手掌不落墨不擦除
                 return;
+            }
             dec.Add(e.TouchDevice.Id);
             if (dec.Count == 1)
                 _boardFirstTouchDownMs = Environment.TickCount64;   // 第一指落笔时刻 = 在绘笔画最早点时刻
@@ -467,6 +486,12 @@ namespace InkCanvasForPDF.Board
             if (dec.Count > 1 || isSingleFingerDragMode || !Settings.Gesture.IsEnableTwoFingerGesture)
             {
                 if (isInMultiTouchMode || !Settings.Gesture.IsEnableTwoFingerGesture) return;
+                if (boardInkType == 3)
+                {
+                    // 激光笔：双指手势直接丢弃在绘激光（无干墨可冻结/重建），已有激光层继续正常淡出
+                    inkCanvas.Controller.AbortStroke();
+                    return;
+                }
                 // 停墨保留规则（纯时间）：第一指已写够 100ms → 保留这一截（画板本就不删被中断笔画）；
                 // 太新（手指刚落下就上第二指）→ 等收笔时把这一截丢弃，不留残墨
                 if (dec.Count >= 2)
@@ -527,7 +552,7 @@ namespace InkCanvasForPDF.Board
             //手势完成后切回之前的状态
             if (dec.Count > 1)
             {
-                if (inkCanvas.EditingMode == InkCanvasEditingMode.None)
+                if (boardInkType != 3 && inkCanvas.EditingMode == InkCanvasEditingMode.None)
                 {
                     inkCanvas.EditingMode = lastInkCanvasEditingMode;
                 }
@@ -576,6 +601,7 @@ namespace InkCanvasForPDF.Board
             if (e.Manipulators.Count() == 0)
             {
                 if (forceEraser) return;
+                if (boardInkType == 3) return;   // 激光模式保持 None（叠加层自绘）
                 inkCanvas.EditingMode = InkCanvasEditingMode.Ink;
             }
         }

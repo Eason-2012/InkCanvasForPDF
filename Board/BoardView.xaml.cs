@@ -82,6 +82,7 @@ namespace InkCanvasForPDF.Board
             BoardPreviewInkHard.SizeChanged += (_, _) => RefreshBoardInkPreview();
             BoardPreviewInkSoft.SizeChanged += (_, _) => RefreshBoardInkPreview();
             BoardPreviewInkHighlighter.SizeChanged += (_, _) => RefreshBoardInkPreview();
+            BoardPreviewInkLaser.SizeChanged += (_, _) => RefreshBoardInkPreview();
             // 橡皮菜单页签/粗细回填统一在 Loaded 的 RestoreMenuControlsFromSettings 中完成（画板自有记忆，与 PDF 独立）
             // 图形面板提示文字与选中高亮随主题刷新；Loaded 先按当前主题设一次初值
             Loaded += (_, _) =>
@@ -126,6 +127,7 @@ namespace InkCanvasForPDF.Board
             Settings.Canvas.LastPenKind = Math.Clamp(d.PenKind, 0, 2);
             Settings.Canvas.PenWidth = Math.Clamp(d.PenWidth, 0.5, 15);
             Settings.Canvas.HighlighterWidth = Math.Clamp(d.HighlighterWidth, 0.5, 15);
+            Settings.Canvas.LaserWidth = 2.5;
             Settings.Canvas.InkWidth = Settings.Canvas.LastPenKind == 2
                 ? Settings.Canvas.HighlighterWidth
                 : Settings.Canvas.PenWidth;
@@ -150,8 +152,8 @@ namespace InkCanvasForPDF.Board
             ToggleSwitchEnableTwoFingerZoom.IsOn = Settings.Gesture.IsEnableTwoFingerZoom;
             ToggleSwitchEnableTwoFingerTranslate.IsOn = Settings.Gesture.IsEnableTwoFingerTranslate;
             ToggleSwitchEnableTwoFingerRotation.IsOn = Settings.Gesture.IsEnableTwoFingerRotation;
-            // 墨迹菜单页签：恢复上次启用的画笔类型（0=硬笔 1=软笔 2=荧光笔，含荧光笔）
-            boardInkType = Math.Clamp(Settings.Canvas.LastPenKind, 0, 2);
+            // 墨迹菜单页签：恢复上次启用的画笔类型（0=硬笔 1=软笔 2=荧光笔 3=激光笔）
+            boardInkType = Math.Clamp(Settings.Canvas.LastPenKind, 0, 3);
             BoardPivotInk.SelectedIndex = boardInkType;
             // 粗细/不透明度滑块回读（ICA MW_SettingsToLoad.cs:398-401 同款；粗细滑块显示值 = InkWidth ×2）
             SyncBoardInkControls();
@@ -173,10 +175,12 @@ namespace InkCanvasForPDF.Board
             var def = new Settings();
             Settings.Canvas.PenColor = def.Canvas.PenColor;                       // 画板无默认颜色项：仍按代码默认 5（随画布兜底）
             Settings.Canvas.HighlighterColor = def.Canvas.HighlighterColor;       // 荧光笔默认 103=黄
+            Settings.Canvas.LaserColor = def.Canvas.LaserColor;                   // 激光笔默认 1=红
+            Settings.Canvas.LaserWidth = def.Canvas.LaserWidth;                   // 激光笔默认 2.5（滑块 5）
 
             if (viewState.TryGetValue("board_pen_kind", out var k1)
                 && int.TryParse(k1, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v1))
-                Settings.Canvas.LastPenKind = Math.Clamp(v1, 0, 2);
+                Settings.Canvas.LastPenKind = Math.Clamp(v1, 0, 3);
             if (viewState.TryGetValue("board_pen_color", out var k2)
                 && int.TryParse(k2, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v2))
                 Settings.Canvas.PenColor = NormalizeBoardLegacyColor(v2);
@@ -191,6 +195,12 @@ namespace InkCanvasForPDF.Board
             if (viewState.TryGetValue("board_hl_width", out var k5)
                 && double.TryParse(k5, NumberStyles.Float, CultureInfo.InvariantCulture, out var v5))
                 Settings.Canvas.HighlighterWidth = v5;
+            if (viewState.TryGetValue("board_laser_color", out var klc)
+                && int.TryParse(klc, NumberStyles.Integer, CultureInfo.InvariantCulture, out var vlc))
+                Settings.Canvas.LaserColor = NormalizeBoardLegacyColor(vlc);
+            if (viewState.TryGetValue("board_laser_width", out var klw)
+                && double.TryParse(klw, NumberStyles.Float, CultureInfo.InvariantCulture, out var vlw))
+                Settings.Canvas.LaserWidth = vlw;
             if (viewState.TryGetValue("board_ink_width", out var k6)
                 && double.TryParse(k6, NumberStyles.Float, CultureInfo.InvariantCulture, out var v6))
                 Settings.Canvas.InkWidth = v6;
@@ -229,7 +239,7 @@ namespace InkCanvasForPDF.Board
             // 切文档时仍停在画板中：即时刷新当前活动笔与菜单滑块（否则交给 EnterBoard 的恢复链）
             if (currentMode == 1)
             {
-                ApplyBoardInkType(Math.Clamp(Settings.Canvas.LastPenKind, 0, 2));
+                ApplyBoardInkType(Math.Clamp(Settings.Canvas.LastPenKind, 0, 3));
                 SyncBoardInkControls();
                 CheckColorTheme();
                 ApplyEraserShape();    // 橡皮粗细记忆已变：面积擦激活时即时换新尺寸
@@ -371,7 +381,7 @@ namespace InkCanvasForPDF.Board
             AttachSlotImages();    // 还原本槽位上次退出时保存的图片
             // 恢复上次启用的画笔类型（含荧光笔）、粗细与记忆色（同 PDF 打开恢复；仅记忆色非法/与画布同色时黑白兜底）；
             // 压感随硬/软笔联动（复用现有 ColorSwitchCheck/CheckColorTheme 刷新，逻辑保留）
-            ApplyBoardInkType(Math.Clamp(Settings.Canvas.LastPenKind, 0, 2));
+            ApplyBoardInkType(Math.Clamp(Settings.Canvas.LastPenKind, 0, 3));
             BoardPivotInk.SelectedIndex = boardInkType;   // 菜单页签跟随恢复类型（同值早退，幂等）
             ColorSwitchCheck();    // 内含 EditingMode=Ink + CheckColorTheme + HideSubPanels("color")
             HideSubPanels("pen", true);

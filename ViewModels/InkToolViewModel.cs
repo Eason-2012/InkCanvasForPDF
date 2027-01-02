@@ -17,12 +17,13 @@ public enum InkToolMode
     Select
 }
 
-/// <summary>墨迹类型（墨迹菜单页签）：Hard=硬笔（关压感），Soft=软笔（开压感），Highlighter=荧光笔。</summary>
+/// <summary>墨迹类型（墨迹菜单页签）：Hard=硬笔（关压感），Soft=软笔（开压感），Highlighter=荧光笔，Laser=激光笔（无干墨、整条淡出）。</summary>
 public enum InkPenType
 {
     Hard = 0,
     Soft = 1,
-    Highlighter = 2
+    Highlighter = 2,
+    Laser = 3
 }
 
 /// <summary>墨迹批注工具状态 + 全局撤销时间线（ICA TimeMachine 语义：捕获笔画集合实例直改、按引用回放）。
@@ -101,15 +102,19 @@ public sealed class InkToolViewModel : ViewModelBase
         private set
         {
             if (SetField(ref _inkType, value))
+            {
                 OnPropertyChanged(nameof(PressureEnabled));
+                OnPropertyChanged(nameof(EditingMode));
+                OnPropertyChanged(nameof(ForceCursor));
+            }
         }
     }
 
     /// <summary>压感跟随墨迹类型：软笔开、硬笔关（荧光笔页签视为关，荧光笔本就豁免时间笔锋武装、等粗绘制）。</summary>
     public bool PressureEnabled => InkType == InkPenType.Soft;
 
-    /// <summary>是否强制钢笔光标（仅批注 Ink 模式且开启显示时才 ForceCursor；其余模式保持 WPF 自动光标）。</summary>
-    public bool ForceCursor => ShowPenCursor && ActiveTool == InkToolMode.Pen;
+    /// <summary>是否强制钢笔光标（仅批注 Ink 模式且开启显示时才 ForceCursor；其余模式保持 WPF 自动光标；激光笔不用钢笔光标）。</summary>
+    public bool ForceCursor => ShowPenCursor && ActiveTool == InkToolMode.Pen && InkType != InkPenType.Laser;
 
     private bool _isStrokeEraser;
 
@@ -130,7 +135,7 @@ public sealed class InkToolViewModel : ViewModelBase
         : ActiveTool switch
         {
             InkToolMode.Eraser => IsStrokeEraser ? InkCanvasEditingMode.EraseByStroke : InkCanvasEditingMode.EraseByPoint,
-            InkToolMode.Pen => InkCanvasEditingMode.Ink,
+            InkToolMode.Pen => InkType == InkPenType.Laser ? InkCanvasEditingMode.None : InkCanvasEditingMode.Ink,   // 激光笔只走叠加层，不收干墨
             InkToolMode.Select => InkCanvasEditingMode.Select,
             _ => InkCanvasEditingMode.None
         };
@@ -244,12 +249,16 @@ public sealed class InkToolViewModel : ViewModelBase
     private double _penWidth = 5;
     private int _highlighterColor = 103;    // 默认黄
     private double _highlighterWidth = 5;
+    private int _laserColor = 1;            // 激光笔默认红
+    private double _laserWidth = 5;
 
     // 存储字段只读暴露（供 SaveInkOptions / LoadFromSettings 持久化往返）
     public int PenColor => _penColor;
     public double PenWidth => _penWidth;
     public int HighlighterColor => _highlighterColor;
     public double HighlighterWidth => _highlighterWidth;
+    public int LaserColor => _laserColor;
+    public double LaserWidth => _laserWidth;
 
     /// <summary>切换墨迹类型（墨迹菜单页签）：当前活动值回写旧类型存储 → 装入新类型存储 → 应用画笔属性。
     /// 笔锋为全局共享不随类型切换；压感随 InkType 通知自动联动（软笔开/硬笔关）。</summary>
@@ -266,6 +275,9 @@ public sealed class InkToolViewModel : ViewModelBase
             case InkPenType.Highlighter:
                 _highlighterColor = InkColor; _highlighterWidth = InkWidth;
                 break;
+            case InkPenType.Laser:
+                _laserColor = InkColor; _laserWidth = InkWidth;
+                break;
         }
         InkType = type;
         switch (type)   // 装入新类型（SetInkColor 内部校验合法性 + ApplyCurrentColor）
@@ -278,6 +290,12 @@ public sealed class InkToolViewModel : ViewModelBase
             case InkPenType.Highlighter:
                 InkWidth = Math.Clamp(_highlighterWidth, 1, 30);
                 SetInkColor(IsValidColorIndex(_highlighterColor) ? _highlighterColor : 4);
+                break;
+            case InkPenType.Laser:
+                InkWidth = Math.Clamp(_laserWidth, 1, 30);
+                SetInkColor(IsValidColorIndex(_laserColor) ? _laserColor : 1);
+                if (ActiveTool != InkToolMode.Pen || ShapeDrawMode != 0)
+                    SetActiveTool(InkToolMode.Pen);   // 选中激光笔页签即激活笔工具（激光为笔工具的一种笔型，退出形状手绘）
                 break;
         }
         ApplyCurrentColor();
@@ -292,6 +310,8 @@ public sealed class InkToolViewModel : ViewModelBase
         if (!IsValidColorIndex(_highlighterColor))
             _highlighterColor = 4;
         _highlighterWidth = Math.Clamp(s.HighlighterWidth, 1, 30);
+        _laserColor = IsValidColorIndex(s.LaserColor) ? s.LaserColor : 1;
+        _laserWidth = Math.Clamp(s.LaserWidth, 1, 30);
         SetCustomPenColorHex(s.CustomPenColor);
         InkAlpha = (byte)Math.Clamp(s.InkAlpha, 20, 240);
         InkStyle = Math.Clamp(s.InkStyle, 0, 3);   // 笔锋全局共享
@@ -299,7 +319,7 @@ public sealed class InkToolViewModel : ViewModelBase
         _brushInkStyleEnabled = s.BrushInkStyleEnabled;             // 墨迹样式开关（直接装字段，下方 SetInkColor 统一重建 DA）
         _highlighterInkStyleEnabled = s.HighlighterInkStyleEnabled;
         IsMultiFingerInk = s.IsMultiFingerInkEnabled;   // 多指书写随文档记忆（view_state）
-        InkType = (InkPenType)Math.Clamp(s.InkType, 0, 2);
+        InkType = (InkPenType)Math.Clamp(s.InkType, 0, 3);
         switch (InkType)
         {
             case InkPenType.Hard:
@@ -310,6 +330,10 @@ public sealed class InkToolViewModel : ViewModelBase
             case InkPenType.Highlighter:
                 InkWidth = _highlighterWidth;
                 SetInkColor(_highlighterColor);
+                break;
+            case InkPenType.Laser:
+                InkWidth = _laserWidth;
+                SetInkColor(_laserColor);
                 break;
         }
     }
@@ -401,7 +425,18 @@ public sealed class InkToolViewModel : ViewModelBase
         double scale = DisplayScale;
         var da = DrawingAttributes.Clone();
         da.FitToCurve = FitToCurve;
-        if (InkType == InkPenType.Highlighter)
+        if (InkType == InkPenType.Laser)
+        {
+            // 激光笔：恒定宽度、圆头圆角、无压感无笔锋；粗细不除二（屏幕宽度 = 滑块值）
+            da.Color = CurrentInkColor;
+            da.IsHighlighter = false;
+            da.IgnorePressure = true;
+            da.StylusTip = StylusTip.Ellipse;
+            da.StylusTipTransform = Matrix.Identity;
+            da.Width = InkWidth / scale;
+            da.Height = InkWidth / scale;
+        }
+        else if (InkType == InkPenType.Highlighter)
         {
             var c = CurrentInkColor;
             da.Color = Color.FromArgb(InkAlpha, c.R, c.G, c.B);
@@ -451,6 +486,7 @@ public sealed class InkToolViewModel : ViewModelBase
             case InkPenType.Hard:
             case InkPenType.Soft: _penColor = inkColor; break;
             case InkPenType.Highlighter: _highlighterColor = inkColor; break;
+            case InkPenType.Laser: _laserColor = inkColor; break;
         }
         InkColor = inkColor;
         ApplyCurrentColor();

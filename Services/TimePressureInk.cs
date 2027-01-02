@@ -95,6 +95,7 @@ public sealed class TimePressureOverlay : FrameworkElement
 {
     private readonly Dispatcher _uiDispatcher = Dispatcher.CurrentDispatcher;
     private readonly Dictionary<int, SessionLayer> _layers = new();
+    private readonly Dictionary<long, SessionLayer> _laserLayers = new();   // 激光笔迹层（整条淡出，独立于设备会话层）
     private readonly ContainerVisual _uiRoot = new();              // UI 线程半透明（荧光笔）湿墨层（与干墨同 MediaContext，同帧原子切换）
     private readonly Dictionary<int, SessionLayer> _uiLayers = new();   // 仅 UI 线程访问
     private ContainerVisual? _root;
@@ -214,6 +215,7 @@ public sealed class TimePressureOverlay : FrameworkElement
                     _visualTarget = null;
                     _root = null;
                     _layers.Clear();
+                    _laserLayers.Clear();
                 }
                 catch (Exception ex)
                 {
@@ -227,6 +229,7 @@ public sealed class TimePressureOverlay : FrameworkElement
         else
         {
             _layers.Clear();
+            _laserLayers.Clear();
             var root = _root;
             _root = null;
             if (root != null)
@@ -328,6 +331,46 @@ public sealed class TimePressureOverlay : FrameworkElement
         ClearLayer(layer);
     }
 
+    /// <summary>为一条激光笔迹建立独立视觉层（仅渲染线程调用）。</summary>
+    internal SessionLayer? AddLaserLayer(long laserId)
+    {
+        if (_root == null)
+            return null;
+        RemoveLaserLayer(laserId);
+        var layer = new SessionLayer();
+        layer.Root.Children.Add(layer.Growing);
+        _root.Children.Add(layer.Root);
+        _laserLayers[laserId] = layer;
+        return layer;
+    }
+
+    /// <summary>移除一条激光笔迹的视觉层（仅渲染线程调用）。</summary>
+    internal void RemoveLaserLayer(long laserId)
+    {
+        if (!_laserLayers.Remove(laserId, out var layer))
+            return;
+        _root?.Children.Remove(layer.Root);
+        ClearLayer(layer);
+    }
+
+    /// <summary>把设备会话层原样转交给激光淡出列表（不移除视觉树，仅换键；仅渲染线程调用）。</summary>
+    internal SessionLayer? MoveSessionLayerToLaser(int deviceId, long laserId)
+    {
+        if (!_layers.Remove(deviceId, out var layer))
+            return null;
+        if (_laserLayers.ContainsKey(laserId))
+            RemoveLaserLayer(laserId);
+        _laserLayers[laserId] = layer;
+        return layer;
+    }
+
+    /// <summary>清空全部激光笔迹视觉层（仅渲染线程调用）。</summary>
+    internal void ClearLaserLayers()
+    {
+        foreach (long laserId in new List<long>(_laserLayers.Keys))
+            RemoveLaserLayer(laserId);
+    }
+
     /// <summary>追加一个用于承载「已定型段」的视觉（插在生长层之下，保证生长段永远在最上；仅渲染线程调用）。</summary>
     internal DrawingVisual AddCommittedVisual(SessionLayer layer)
     {
@@ -374,6 +417,7 @@ public sealed class TimePressureOverlay : FrameworkElement
     {
         foreach (var deviceId in new List<int>(_layers.Keys))
             RemoveSessionLayer(deviceId);
+        ClearLaserLayers();
     }
 
     private static void ClearLayer(SessionLayer layer)
@@ -398,13 +442,22 @@ internal sealed class TimePressureDynamicRenderer : DynamicRenderer
 
     protected override void OnDraw(DrawingContext drawingContext, StylusPointCollection stylusPoints, Geometry geometry, Brush fillBrush)
     {
-        if (_controller.CollectArmed || _controller.ShieldArmed)
+        if (_controller.CollectArmed || _controller.ShieldArmed || _controller.LaserArmed)
             return;
         // 落点在画板工具栏等上层 UI 遮挡区内：不画默认湿墨（防点击按钮时画布落墨）
         if (stylusPoints.Count > 0 && _controller.IsPointBlocked(stylusPoints[0].X, stylusPoints[0].Y))
             return;
         base.OnDraw(drawingContext, stylusPoints, geometry, fillBrush);
     }
+}
+
+/// <summary>激光笔迹快照（页面/画布坐标）：供宿主写入撤销历史与重做重显。</summary>
+public sealed class LaserStrokeSnapshot
+{
+    public long LaserId;
+    public StylusPointCollection Points = new();
+    public Color Color;
+    public double Width;
 }
 
 /// <summary>时间笔锋控制器（每个画布一个）：按 stylus 设备分会话——采集点在笔线程写入、
@@ -435,6 +488,16 @@ public sealed class TimePressureController
     private int _renderRequested;
     private WetRenderConfig? _renderConfig;
 
+    // 激光笔淡出状态（只在 RenderDispatcher 线程访问）
+    private sealed class LaserLayerState
+    {
+        public long LaserId;
+        public TimePressureOverlay.SessionLayer Layer = null!;
+    }
+    private readonly Dictionary<long, LaserLayerState> _laserLayers = new();
+    private long _laserLastActivityMs;
+    private int _laserLayerCount;   // 仅渲染线程写、任意线程 Volatile.Read
+
     // 半透明（荧光笔）湿墨：UI 线程渲染上下文（与干墨同一 UI MediaContext，抬笔同帧原子切换）
     private readonly Dictionary<int, UiRenderSession> _uiSessions = new();
     private DispatcherTimer? _uiFrameTimer;
@@ -446,6 +509,8 @@ public sealed class TimePressureController
     private long _sessionToken;               // 会话令牌自增（锁内）
     private volatile bool _collectArmed;      // 时间笔锋（主设备）武装
     private volatile bool _shieldArmed;       // 硬笔 0/1 屏蔽压感（主设备）武装
+    private volatile bool _laserArmed;        // 激光笔武装（只画叠加层、不提交干墨、抬手整条淡出）
+    private long _laserIdSeq;                 // 激光笔迹 id 自增
     private volatile bool _selfDrawAllDevices;// 全部设备由叠加层自绘（多指书写/多触摸）
     private volatile Rect[]? _inputBlockRects; // 上层 UI 遮挡区（画板工具栏等，inkCanvas 坐标）：落点命中不采湿墨/不画湿墨
 
@@ -492,6 +557,8 @@ public sealed class TimePressureController
         public bool InProgress;
         public bool Frozen;             // 停止收点（保留已采样本）：双指手势保留墨迹时由宿主置位
         public bool Translucent;   // 会话开始时的笔刷是否半透明（荧光笔）：交接必须同帧隐藏湿墨，避免两层 alpha 叠加发亮
+        public bool Laser;   // 激光笔会话：只画叠加层、抬笔不提交干墨、整条淡出
+        public long LaserId; // 激光笔迹 id（撤销/重做按 id 定位可见层）
         public long Token;   // 会话令牌：延迟清理只在令牌仍匹配时生效，防误杀同设备的下一笔
     }
 
@@ -504,6 +571,8 @@ public sealed class TimePressureController
         public TimePressureOverlay.SessionLayer Layer = null!;
         public int CommittedBoundary;   // 已提交（冻结进 committed 层）的采样下标（不含）
         public bool Translucent;        // 半透明笔（荧光笔）：不做分批提交，避免接缝处重复绘制导致 alpha 叠加圆点
+        public bool Laser;              // 激光笔：整笔重绘（含阴影）且不攒批
+        public long LaserId;
         public bool Ended;              // 会话已结束：末帧已按抬笔时刻定格，不再随活时钟逐帧重绘
         public DrawingAttributes? WetAttributes;
         public DrawingAttributes? WetSource;   // WetAttributes 克隆自哪个配置 DA（引用变化时刷新）
@@ -545,6 +614,9 @@ public sealed class TimePressureController
         _overlay.PostRenderCleanup(() =>
         {
             _renderSessions.Clear();
+            _laserLayers.Clear();
+            Volatile.Write(ref _laserLayerCount, 0);
+            _overlay.ClearLaserLayers();
             StopFrameClock();
         });
         _overlay.Detach();
@@ -574,6 +646,29 @@ public sealed class TimePressureController
     public bool CollectArmed => _collectArmed;
 
     public bool ShieldArmed => _shieldArmed;
+
+    public bool LaserArmed => _laserArmed;
+
+    /// <summary>激光笔迹抬手定格事件（UI 线程）：快照 + 设备 id，宿主据此写入撤销历史。</summary>
+    public event Action<LaserStrokeSnapshot, int>? LaserStrokeReady;
+
+    /// <summary>激光笔武装：叠加层绘制激光视觉、不提交干墨；失去武装时中止在绘并清除全部激光层。</summary>
+    public void SetLaserArmed(bool armed)
+    {
+        if (_laserArmed == armed)
+            return;
+        _laserArmed = armed;
+        lock (_sync)
+        {
+            _downDevices.Clear();
+            _primaryDeviceId = -1;
+        }
+        if (!armed)
+        {
+            AbortStroke();
+            ClearLaserStrokes();
+        }
+    }
 
     /// <summary>全部设备都由叠加层绘制并自提交（多指书写/多触摸）；关闭时主设备仍走原生命中管线。</summary>
     public bool SelfDrawAllDevices
@@ -782,7 +877,7 @@ public sealed class TimePressureController
             // 未武装（橡皮/选择等工具）时绝不登记：落笔在这里被记成"主设备"后，若抬笔事件丢失，
             // 该设备会一直占据 _downDevices/_primaryDeviceId，切回墨迹后新笔被判为非主设备 →
             // 不采集、叠加层不画，而 DynamicRenderer 又屏蔽默认湿墨 → 湿墨全空（切鼠标再切回才恢复）。
-            if (!_selfDrawAllDevices && !_collectArmed && !_shieldArmed)
+            if (!_selfDrawAllDevices && !_collectArmed && !_shieldArmed && !_laserArmed)
                 return false;
             _downDevices.Add(deviceId);
             // 主设备 = 当前落笔中的第一支（InkCanvas 原生收墨的那支）。上一支已抬起则改认本支，
@@ -798,13 +893,16 @@ public sealed class TimePressureController
     internal void BeginStroke(int deviceId, int tabletDeviceId)
     {
         var config = Volatile.Read(ref _renderConfig);
-        bool translucent = config != null && config.WetAttributes.Color.A < 255;
+        bool laser = _laserArmed;
+        bool translucent = !laser && config != null && config.WetAttributes.Color.A < 255;
         var session = new DeviceSession
         {
             DeviceId = deviceId,
             TabletDeviceId = tabletDeviceId,
             InProgress = true,
             Translucent = translucent,
+            Laser = laser,
+            LaserId = laser ? Interlocked.Increment(ref _laserIdSeq) : 0,
         };
         lock (_sync)
         {
@@ -923,8 +1021,18 @@ public sealed class TimePressureController
     /// <summary>抬笔处理（UI 线程，OnStylusUpProcessed 调用）：自绘设备提交笔画；主设备（原生收墨）只补最后一帧。</summary>
     internal void OnDeviceUpProcessed(int deviceId, int tabletDeviceId)
     {
+        long laserToken = -1;
         lock (_sync)
+        {
             _downDevices.Remove(deviceId);
+            if (_sessions.TryGetValue(deviceId, out var ls) && ls.Laser)
+                laserToken = ls.Token;
+        }
+        if (laserToken != -1)
+        {
+            FinalizeLaserStroke(deviceId, laserToken);
+            return;
+        }
         if (ShouldCommitOnUp(deviceId, tabletDeviceId))
         {
             CommitSelfDrawnStroke(deviceId);
@@ -1000,6 +1108,14 @@ public sealed class TimePressureController
                 _primaryDeviceId = -1;
         }
         ConsoleLog.Write("时间笔锋", $"丢失抬笔补收笔 dev={deviceId} 采样={samples}");
+        bool laser;
+        lock (_sync)
+            laser = _sessions.TryGetValue(deviceId, out var laserSession) && laserSession.Laser;
+        if (laser)
+        {
+            FinalizeLaserStroke(deviceId, token);
+            return;
+        }
         if (ShouldCommitOnUp(deviceId, tabletDeviceId))
         {
             CommitSelfDrawnStroke(deviceId);
@@ -1144,15 +1260,27 @@ public sealed class TimePressureController
                     stale.Add(pair.Key);
             }
         }
-        if (!hasSessions)
+        // 激光淡出：任一激光会话仍在绘制即视为持续活动（刷新全局时钟）；每帧统一更新所有激光层透明度
+        long nowMs = Environment.TickCount64;
+        foreach (var render in _renderSessions.Values)
+        {
+            if (render.Laser && !render.Ended)
+            {
+                _laserLastActivityMs = nowMs;
+                break;
+            }
+        }
+        TickLaserFade(nowMs);
+        if (!hasSessions && _laserLayers.Count == 0)
         {
             StopFrameClock();
             return;
         }
         if (_renderSessions.Count == 0)
         {
-            // 只有半透明（UI 线程）会话：不空跑渲染线程帧，僵死兜底仍执行
-            StopFrameClock();
+            // 只有半透明（UI 线程）会话或仅剩激光淡出：不空跑渲染线程帧，僵死兜底仍执行
+            if (_laserLayers.Count == 0)
+                StopFrameClock();
             foreach (int id in stale)
             {
                 int staleId = id;
@@ -1171,8 +1299,83 @@ public sealed class TimePressureController
             int staleId = id;
             OnUi(() => FinalizeOrphan(staleId));
         }
-        if (_renderSessions.Count == 0)
+        if (_renderSessions.Count == 0 && _laserLayers.Count == 0)
             StopFrameClock();
+    }
+
+    /// <summary>每帧更新全部激光笔迹的不透明度（整条淡出）：抬手 1s 后 1s 内线性 1→0，归零即移除层（渲染线程）。</summary>
+    private void TickLaserFade(long nowMs)
+    {
+        if (_laserLayers.Count == 0)
+            return;
+        double elapsed = nowMs - _laserLastActivityMs;
+        double opacity = elapsed <= 1000 ? 1.0 : Math.Max(0.0, 1.0 - (elapsed - 1000) / 1000.0);
+        List<long>? finished = null;
+        foreach (var pair in _laserLayers)
+        {
+            var root = pair.Value.Layer.Root;
+            if (Math.Abs(root.Opacity - opacity) > 1e-4)
+                root.Opacity = opacity;
+            if (opacity <= 0)
+                (finished ??= new List<long>()).Add(pair.Key);
+        }
+        if (finished == null)
+            return;
+        foreach (long id in finished)
+        {
+            _overlay.RemoveLaserLayer(id);
+            _laserLayers.Remove(id);
+        }
+        Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
+    }
+
+    /// <summary>移除指定激光笔迹的可见层（撤销用；已淡出则无操作）。</summary>
+    public void RemoveLaserStroke(long laserId)
+    {
+        _overlay.RunOnRender(() =>
+        {
+            if (!_laserLayers.Remove(laserId))
+                return;
+            _overlay.RemoveLaserLayer(laserId);
+            Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
+            if (_renderSessions.Count == 0 && _laserLayers.Count == 0)
+                StopFrameClock();
+        });
+    }
+
+    /// <summary>重新显示一条激光笔迹（重做用）：重建层、整条绘制并重新开始 1s 等待 + 1s 淡出。</summary>
+    public void ShowLaserStroke(LaserStrokeSnapshot snapshot)
+    {
+        if (snapshot == null || snapshot.Points.Count == 0)
+            return;
+        _overlay.SetDisplayVisible(true);
+        _overlay.RunOnRender(() =>
+        {
+            var layer = _overlay.AddLaserLayer(snapshot.LaserId);
+            if (layer == null)
+                return;
+            var config = Volatile.Read(ref _renderConfig);
+            using (var dc = _overlay.OpenGrowing(layer))
+                DrawLaserSnapshot(dc, snapshot, config);
+            layer.Root.Opacity = 1.0;
+            _laserLayers[snapshot.LaserId] = new LaserLayerState { LaserId = snapshot.LaserId, Layer = layer };
+            Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
+            _laserLastActivityMs = Environment.TickCount64;
+            StartFrameClock();
+        });
+    }
+
+    /// <summary>清除全部激光笔迹视觉层（切出激光/清屏/卸载）。</summary>
+    public void ClearLaserStrokes()
+    {
+        _overlay.RunOnRender(() =>
+        {
+            _laserLayers.Clear();
+            _overlay.ClearLaserLayers();
+            Volatile.Write(ref _laserLayerCount, 0);
+            if (_renderSessions.Count == 0)
+                StopFrameClock();
+        });
     }
 
     /// <summary>在渲染线程建立会话视觉层并立即画首帧（落笔首帧不等 UI 线程、不等帧时钟）。</summary>
@@ -1215,10 +1418,14 @@ public sealed class TimePressureController
             Session = session,
             Layer = layer,
             CommittedBoundary = 0,
-            Translucent = wet.Color.A < 255,
+            Translucent = !session.Laser && wet.Color.A < 255,
+            Laser = session.Laser,
+            LaserId = session.LaserId,
             WetAttributes = wet,
             WetSource = config?.WetAttributes,
         };
+        if (session.Laser)
+            _laserLastActivityMs = Environment.TickCount64;   // 新落笔 = 激光活动：旧笔瞬间恢复不透明度并重新计时
         StartFrameClock();
         RenderSession(deviceId, useUpTime: false);
         if (_renderSessions.ContainsKey(deviceId))
@@ -1258,7 +1465,7 @@ public sealed class TimePressureController
             return;
         _renderSessions.Remove(deviceId);
         _overlay.RemoveSessionLayer(deviceId);
-        if (_renderSessions.Count == 0)
+        if (_renderSessions.Count == 0 && _laserLayers.Count == 0)
             StopFrameClock();
     }
 
@@ -1402,9 +1609,11 @@ public sealed class TimePressureController
         if (!_renderSessions.TryGetValue(deviceId, out var render))
             return;
         var config = Volatile.Read(ref _renderConfig);
+        bool laser = render.Laser;
         if (config != null)
         {
-            render.Translucent = config.WetAttributes.Color.A < 255;
+            if (!laser)
+                render.Translucent = config.WetAttributes.Color.A < 255;
             if (!ReferenceEquals(render.WetSource, config.WetAttributes))
             {
                 var wet = config.WetAttributes.Clone();
@@ -1448,7 +1657,7 @@ public sealed class TimePressureController
         int pending = localMature - localBoundary;   // 已成熟未提交的点数
         // 半透明笔永不提交：已定型段/生长段在接缝处会重复绘制同一个圆头端点，
         // 荧光笔 alpha 叠加后就是周期性深色圆点。整笔只留生长层，单一连续路径每帧重绘。
-        bool flush = !render.Translucent && (useUpTime ? pending >= 1 : pending >= CommitBatchPoints);
+        bool flush = !render.Translucent && !laser && (useUpTime ? pending >= 1 : pending >= CommitBatchPoints);
         int growingFrom;
         if (flush)
         {
@@ -1465,11 +1674,143 @@ public sealed class TimePressureController
         }
 
         // 2) 生长段（重叠点起到窗口末尾）：每帧按各点龄重算压力重绘
-        if (count - 1 - growingFrom >= 1)
+        if (laser)
+        {
+            // 激光笔：整笔重绘（含笔色阴影），不攒批避免半透明阴影在接缝处叠加；恒定宽度无笔锋
+            using var dc = _overlay.OpenGrowing(render.Layer);
+            DrawLaserSamples(dc, snapshot, config, render.WetAttributes);
+        }
+        else if (count - 1 - growingFrom >= 1)
         {
             using var dc = _overlay.OpenGrowing(render.Layer);
             DrawStroke(dc, snapshot, growingFrom, count - 1, now, capOnly: false, growMs, config, render.WetAttributes);
         }
+    }
+
+    /// <summary>绘制激光笔迹采样（整条，含阴影与主笔迹；RenderDispatcher 线程）。</summary>
+    private void DrawLaserSamples(DrawingContext dc, List<TimePressureSample> snapshot, WetRenderConfig? config, DrawingAttributes? wet)
+    {
+        if (wet == null || snapshot.Count == 0)
+            return;
+        var points = new StylusPointCollection(snapshot.Count);
+        for (int i = 0; i < snapshot.Count; i++)
+        {
+            var s = snapshot[i];
+            points.Add(new StylusPoint(s.X, s.Y, 0.5f));
+        }
+        DrawLaserPath(dc, points, wet, config);
+    }
+
+    /// <summary>重做重显：按快照绘制整条激光笔迹（RenderDispatcher 线程）。</summary>
+    private void DrawLaserSnapshot(DrawingContext dc, LaserStrokeSnapshot snapshot, WetRenderConfig? config)
+    {
+        var wet = new DrawingAttributes
+        {
+            Color = snapshot.Color,
+            Width = snapshot.Width,
+            Height = snapshot.Width,
+            IsHighlighter = false,
+            IgnorePressure = true,
+            StylusTip = StylusTip.Ellipse,
+            StylusTipTransform = Matrix.Identity,
+            FitToCurve = false,
+        };
+        DrawLaserPath(dc, snapshot.Points, wet, config);
+    }
+
+    /// <summary>激光笔迹路径绘制：先画笔色阴影（加深 + 半透明 + 右下偏移），再画主笔迹（所选笔色不透明）。
+    /// 单点（点击）画圆点；恒定宽度、圆头圆角、无笔锋。</summary>
+    private void DrawLaserPath(DrawingContext dc, StylusPointCollection points, DrawingAttributes wet, WetRenderConfig? config)
+    {
+        if (points.Count == 0)
+            return;
+        var color = wet.Color;
+        var mainDa = wet.Clone();
+        mainDa.Color = Color.FromArgb(255, color.R, color.G, color.B);
+        mainDa.IsHighlighter = false;
+        mainDa.IgnorePressure = true;
+        mainDa.StylusTip = StylusTip.Ellipse;
+        mainDa.StylusTipTransform = Matrix.Identity;
+        mainDa.FitToCurve = false;
+
+        var shadowDa = mainDa.Clone();
+        shadowDa.Color = Color.FromArgb(90,
+            (byte)Math.Round(color.R * 0.55),
+            (byte)Math.Round(color.G * 0.55),
+            (byte)Math.Round(color.B * 0.55));
+
+        double scale = Math.Max(0.01, config?.DisplayScale ?? DisplayScale);
+        double dx = 1.5 / scale;
+        double dy = 2.5 / scale;
+
+        if (points.Count == 1)
+        {
+            var p = points[0];
+            double r = Math.Max(0.5, mainDa.Width / 2.0);
+            var shadowBrush = new SolidColorBrush(shadowDa.Color);
+            var mainBrush = new SolidColorBrush(mainDa.Color);
+            shadowBrush.Freeze();
+            mainBrush.Freeze();
+            dc.DrawEllipse(shadowBrush, null, new Point(p.X + dx, p.Y + dy), r, r);
+            dc.DrawEllipse(mainBrush, null, new Point(p.X, p.Y), r, r);
+            return;
+        }
+
+        dc.PushTransform(new TranslateTransform(dx, dy));
+        new Stroke(points, shadowDa).Draw(dc);
+        dc.Pop();
+        new Stroke(points, mainDa).Draw(dc);
+    }
+
+    /// <summary>激光抬笔定格（RenderDispatcher 线程）：末帧定格后把设备会话层迁入激光淡出列表，不提交干墨；
+    /// 生成快照交 UI 线程触发 LaserStrokeReady（宿主入撤销栈）。</summary>
+    private void FinalizeLaserStroke(int deviceId, long token)
+    {
+        _overlay.RunOnRender(() =>
+        {
+            if (!_renderSessions.TryGetValue(deviceId, out var render) || render.Token != token)
+            {
+                OnUi(() => EndSession(deviceId));
+                return;
+            }
+            render.Ended = true;
+            RenderSession(deviceId, useUpTime: true);
+            long laserId = render.LaserId;
+            var wet = render.WetAttributes;
+            LaserStrokeSnapshot? snapshot = null;
+            if (wet != null)
+            {
+                var pts = new StylusPointCollection();
+                lock (_sync)
+                {
+                    foreach (var s in render.Session.Samples)
+                        pts.Add(new StylusPoint(s.X, s.Y, 0.5f));
+                }
+                snapshot = new LaserStrokeSnapshot
+                {
+                    LaserId = laserId,
+                    Points = pts,
+                    Color = wet.Color,
+                    Width = wet.Width,
+                };
+            }
+            var moved = _overlay.MoveSessionLayerToLaser(deviceId, laserId);
+            if (moved != null)
+            {
+                moved.Root.Opacity = 1.0;
+                _laserLayers[laserId] = new LaserLayerState { LaserId = laserId, Layer = moved };
+            }
+            _renderSessions.Remove(deviceId);
+            Volatile.Write(ref _laserLayerCount, _laserLayers.Count);
+            _laserLastActivityMs = Environment.TickCount64;
+            StartFrameClock();
+            if (snapshot != null)
+            {
+                var snap = snapshot;
+                OnUi(() => LaserStrokeReady?.Invoke(snap, deviceId));
+            }
+            OnUi(() => EndSession(deviceId));
+        });
     }
 
     /// <summary>绘制一段湿墨（RenderDispatcher 线程，只读配置快照与会话 DA，不访问画布对象）。</summary>
@@ -1677,6 +2018,7 @@ public sealed class TimePressureController
     {
         bool removed;
         bool translucent = false;
+        bool laser = false;
         long token = -1;
         lock (_sync)
         {
@@ -1685,6 +2027,7 @@ public sealed class TimePressureController
                 removed = true;
                 token = session.Token;
                 translucent = session.Translucent;
+                laser = session.Laser;
                 session.InProgress = false;
             }
             else
@@ -1699,6 +2042,11 @@ public sealed class TimePressureController
             // 半透明笔（荧光笔）：湿墨在 UI 线程渲染层，与干墨同一 UI MediaContext；
             // 同一 UI 调用栈移除湿墨层（干墨已加入），同帧原子切换：不重叠不发亮、不空白。
             OnUi(() => EndUiSession(deviceId, token));
+        }
+        else if (laser)
+        {
+            // 激光笔：不隐藏整体叠加层（其他激光层还在淡出）；未迁移的在绘层直接丢弃（中断/手势停墨）
+            _overlay.RunOnRender(() => EndRenderSession(deviceId, token));
         }
         else
         {
@@ -1734,7 +2082,7 @@ public sealed class TimePressureController
         bool idle;
         lock (_sync)
             idle = _sessions.Count == 0;
-        if (idle)
+        if (idle && Volatile.Read(ref _laserLayerCount) == 0)
             _overlay.SetDisplayVisible(false);   // 干墨已上屏，隐藏湿墨（关闭平滑时重叠期几何一致，无可见差异）
         _overlay.RunOnRender(() => EndRenderSession(deviceId, token));   // 隐藏后清层
     }
