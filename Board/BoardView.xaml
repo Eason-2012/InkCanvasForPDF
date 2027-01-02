@@ -1566,7 +1566,8 @@
                                     </TabItem>
                                     <TabItem Header="激光笔">
                                         <ikw:SimpleStackPanel Margin="12,4,12,12" Spacing="8">
-                                            <InkCanvas x:Name="BoardPreviewInkLaser" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                            <!--  激光笔预览（固定 Width=336=色板 6×(48+8) 页签内容宽，防止粗笔迹把 InkCanvas DesiredSize 撑大导致弹窗被拉宽到屏幕宽；ClipToBounds 裁剪溢出）  -->
+                                            <InkCanvas x:Name="BoardPreviewInkLaser" Width="336" Height="88" Background="Transparent" ClipToBounds="True" IsHitTestVisible="False" EditingMode="None" />
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="Auto" />

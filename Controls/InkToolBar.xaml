@@ -556,8 +556,8 @@
                                                         MinWidth="0" OffContent="" OnContent=""
                                                         Toggled="MultiFingerToggle_Toggled" />
                                                 </ikw:SimpleStackPanel>
-                                                <!--  行2：墨迹预览  -->
-                                                <InkCanvas x:Name="PreviewInkLaser" Height="88" Background="Transparent" IsHitTestVisible="False" EditingMode="None" />
+                                                <!--  行2：墨迹预览（固定 Width=336=色板 6×(48+8) 页签内容宽，防止粗笔迹把 InkCanvas DesiredSize 撑大导致弹窗被拉宽到屏幕宽；ClipToBounds 裁剪溢出）  -->
+                                                <InkCanvas x:Name="PreviewInkLaser" Width="336" Height="88" Background="Transparent" ClipToBounds="True" IsHitTestVisible="False" EditingMode="None" />
                                                 <!--  行3：粗细（5 档点靠右 + 滑块 + 数值）  -->
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>

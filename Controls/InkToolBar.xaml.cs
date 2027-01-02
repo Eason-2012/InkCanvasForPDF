@@ -1267,6 +1267,14 @@ public void ApplyFloatBarText(bool show)
             UpdatePreviewCanvas(canvas, wave, glowDa);
         }
         UpdatePreviewCanvas(canvas, wave, da);
+        if (PivotInk.SelectedIndex == 3)
+        {
+            // 激光笔预览：主笔后居中叠加白色内芯（宽 = 主笔宽×0.5）→ 整条墨迹边缘为选中色、中间为白色
+            var coreDa = da.Clone();
+            coreDa.Color = Color.FromArgb(255, 255, 255, 255);
+            coreDa.Width = coreDa.Height = da.Width * 0.5;
+            UpdatePreviewCanvas(canvas, wave, coreDa);
+        }
     }
 
     /// <summary>预览波形采样（300×60 坐标系，一上一下，左右端微差）。</summary>

@@ -1745,7 +1745,8 @@ public sealed class TimePressureController
         DrawLaserPath(dc, snapshot.Points, wet, config);
     }
 
-    /// <summary>激光笔迹路径绘制：先画居中光晕（同笔色半透明、宽度随主笔迹粗细放大），再画主笔迹（所选笔色不透明）。
+    /// <summary>激光笔迹路径绘制：先画居中光晕（同笔色半透明、宽度随主笔迹粗细放大），再画选中色主笔迹（不透明），
+    /// 最后居中叠加白色内芯（宽 = 主笔宽×0.5）→ 整条墨迹边缘为选中色、中间为白色。
     /// 单点（点击）画圆点；恒定宽度、圆头圆角、无笔锋。</summary>
     private void DrawLaserPath(DrawingContext dc, StylusPointCollection points, DrawingAttributes wet, WetRenderConfig? config)
     {
@@ -1768,6 +1769,12 @@ public sealed class TimePressureController
         glowDa.Width = glowWidth;
         glowDa.Height = glowWidth;
 
+        // 中间白色内芯：宽 = 主笔宽×0.5 居中叠加 → 每侧边缘保留 25% 选中色
+        var coreDa = mainDa.Clone();
+        coreDa.Color = Color.FromArgb(255, 255, 255, 255);
+        coreDa.Width = mainDa.Width * 0.5;
+        coreDa.Height = mainDa.Width * 0.5;
+
         if (points.Count == 1)
         {
             var p = points[0];
@@ -1775,15 +1782,19 @@ public sealed class TimePressureController
             double r = Math.Max(0.5, mainDa.Width / 2.0);
             var glowBrush = new SolidColorBrush(glowDa.Color);
             var mainBrush = new SolidColorBrush(mainDa.Color);
+            var coreBrush = new SolidColorBrush(coreDa.Color);
             glowBrush.Freeze();
             mainBrush.Freeze();
+            coreBrush.Freeze();
             dc.DrawEllipse(glowBrush, null, new Point(p.X, p.Y), gr, gr);
             dc.DrawEllipse(mainBrush, null, new Point(p.X, p.Y), r, r);
+            dc.DrawEllipse(coreBrush, null, new Point(p.X, p.Y), r * 0.5, r * 0.5);
             return;
         }
 
         new Stroke(points, glowDa).Draw(dc);
         new Stroke(points, mainDa).Draw(dc);
+        new Stroke(points, coreDa).Draw(dc);
     }
 
     /// <summary>激光抬笔定格（RenderDispatcher 线程）：末帧定格后把设备会话层迁入激光淡出列表，不提交干墨；
